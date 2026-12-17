@@ -97,7 +97,10 @@ def test_provisioning_is_safe_to_repeat(analytics_ready, admin: psycopg.Connecti
     assert len(before[1]) == 2
 
 
-def test_app_database_is_empty(analytics_ready) -> None:
+def test_app_database_holds_only_application_tables(analytics_ready) -> None:
+    """The querypilot database was empty until the auth step; now it holds the app tables and no company data."""
     s = analytics_ready
     with connect(s, s.analytics_owner_user, s.analytics_owner_password.get_secret_value(), s.app_db_name) as connection:
-        assert connection.execute("SELECT count(*) FROM pg_tables WHERE schemaname = 'public'").fetchone()[0] == 0
+        tables = {r[0] for r in connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()}
+    assert tables <= {"users", "refresh_tokens", "audit_logs", "alembic_version"}
+    assert not tables & set(ANALYTICS_TABLES)

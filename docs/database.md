@@ -5,7 +5,7 @@ QueryPilot uses one PostgreSQL 16 server (Docker Compose) with two databases:
 | Database | Purpose | State |
 |---|---|---|
 | `shop_analytics` | The company data that questions are asked about (12 tables) | Schema managed by Alembic, loaded from the sample CSVs |
-| `querypilot` | QueryPilot's own data (query history, audit log) | Created and left **empty** on purpose |
+| `querypilot` | QueryPilot's own data: accounts, refresh tokens and the account audit log (query history comes later) | Managed by its own Alembic environment (`app_alembic.ini`), see [development.md](development.md#authentication-backend) |
 
 This document covers the database layer only. There is no authentication, SQL validation, agent or API
 code yet.
@@ -15,7 +15,7 @@ code yet.
 | Role | Created by | Can do | Used for |
 |---|---|---|---|
 | `querypilot_admin` | Docker Compose (`POSTGRES_USER`) | Superuser | Only `python -m app.database.provision`. The application never connects as this role. |
-| `querypilot_owner` | provisioning script | Owns both databases and their objects; no superuser, no CREATEDB, no CREATEROLE | Alembic migrations and the data loader. Will also own the app database tables. Never used for generated SQL. |
+| `querypilot_owner` | provisioning script | Owns both databases and their objects; no superuser, no CREATEDB, no CREATEROLE | Alembic migrations and the data loader. Owns the app database tables and is the account the API uses for them. Never used for generated SQL. |
 | `querypilot_reader` | provisioning script | `LOGIN` only. `CONNECT` to `shop_analytics`, `USAGE` on schema `public`, `SELECT` on the 12 company tables | Running validated, generated SQL (a later step). |
 
 `querypilot_reader` is not a superuser, has no CREATEDB / CREATEROLE / REPLICATION / BYPASSRLS, has no role
@@ -65,7 +65,12 @@ APP_NAME=QueryPilot
 APP_ENV=development
 DEBUG=true
 GOOGLE_API_KEY=
-SECRET_KEY=
+SECRET_KEY=<generate; 32+ characters, signs access tokens>
+
+# First administrator (read only by `python -m app.auth.seed`; remove the password afterwards)
+SEED_ADMIN_NAME=
+SEED_ADMIN_EMAIL=
+SEED_ADMIN_PASSWORD=
 FRONTEND_URL=http://localhost:5173
 
 # PostgreSQL server (docker-compose.yml and the provisioning script)
