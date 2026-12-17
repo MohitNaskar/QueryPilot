@@ -11,10 +11,14 @@ NAMING_CONVENTION = {
 }
 
 
-class Base(DeclarativeBase):
-    """Declarative base for application models (query history, audit log). No tables yet."""
+class AppBase(DeclarativeBase):
+    """Declarative base for the application database (querypilot): users, sessions, audit log."""
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+# Kept for code written before AppBase existed.
+Base = AppBase
 
 
 class AnalyticsBase(DeclarativeBase):

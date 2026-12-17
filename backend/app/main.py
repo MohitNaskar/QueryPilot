@@ -1,7 +1,15 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
+from app.api.rate_limit import limiter
+from app.api.routes import admin, auth
 from app.core.config import settings
+from app.services.user_service import ServiceError
+
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def create_app() -> FastAPI:
@@ -12,6 +20,27 @@ def create_app() -> FastAPI:
         debug=settings.debug,
     )
 
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+    @app.exception_handler(ServiceError)
+    async def service_error_handler(request: Request, error: ServiceError) -> JSONResponse:
+        return JSONResponse(status_code=error.status_code, content={"detail": error.message})
+
+    @app.middleware("http")
+    async def reject_foreign_origins(request: Request, call_next):
+        """CSRF defence for cookie sessions: a browser always sends Origin on cross-site writes.
+
+        SameSite=None cookies (production) are attached to requests from any site, so a state-changing
+        request that names a different origin than the frontend is refused. Requests without an
+        Origin header (curl, server-to-server) are not browser CSRF and pass.
+        """
+        origin = request.headers.get("origin")
+        if request.method in UNSAFE_METHODS and origin and origin.rstrip("/") != settings.frontend_url.rstrip("/"):
+            return JSONResponse(status_code=403, content={"detail": "Request origin not allowed."})
+        return await call_next(request)
+
+    # Added last so it is the outermost layer and also adds CORS headers to the error responses above.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_url],
@@ -27,6 +56,9 @@ def create_app() -> FastAPI:
     @app.get("/health", tags=["meta"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    app.include_router(auth.router)
+    app.include_router(admin.router)
 
     return app
 

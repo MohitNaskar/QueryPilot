@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, make_url
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -22,12 +22,24 @@ class Settings(BaseSettings):
     debug: bool = False
 
     google_api_key: SecretStr = Field(default=SecretStr(""))
-    # Application database (history, audit). Empty for now; use the owner role's credentials.
-    database_url: SecretStr = Field(
-        default=SecretStr("postgresql+psycopg://username:password@localhost:5432/querypilot")
-    )
+    # Optional full URL for the application database. When empty, the owner role's credentials and
+    # APP_DB_NAME are used (see app_database_url).
+    database_url: SecretStr = Field(default=SecretStr(""))
+    # Signs access tokens (JWT). Required for authentication; at least 32 characters.
     secret_key: SecretStr = Field(default=SecretStr(""))
 
+    # Authentication
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+    refresh_token_expire_days: int = 7
+    rate_limit_enabled: bool = True
+
+    # First administrator, created by `python -m app.auth.seed`.
+    seed_admin_name: str = ""
+    seed_admin_email: str = ""
+    seed_admin_password: SecretStr = Field(default=SecretStr(""))
+
+    # Exact frontend origin: used for CORS and for the Origin check on state-changing requests.
     frontend_url: str = "http://localhost:5173"
 
     # PostgreSQL server. The admin account only provisions roles and databases.
@@ -71,6 +83,14 @@ class Settings(BaseSettings):
     @property
     def analytics_reader_url(self) -> URL:
         return self._url(self.analytics_reader_user, self.analytics_reader_password, self.analytics_db_name)
+
+    @property
+    def app_database_url(self) -> URL:
+        """The querypilot (application) database, as the owner role unless DATABASE_URL is set."""
+        explicit = self.database_url.get_secret_value()
+        if explicit:
+            return make_url(explicit)
+        return self._url(self.analytics_owner_user, self.analytics_owner_password, self.app_db_name)
 
 
 @lru_cache

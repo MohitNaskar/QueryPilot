@@ -2,7 +2,7 @@
 
 A secure, agentic Text-to-SQL data analyst. Ask questions about a relational database in natural language and (eventually) get validated, read-only SQL, results, charts, and explanations.
 
-> **Status: backend scaffold plus a complete frontend prototype on mock data.** The FastAPI app only has `/` and `/health`. The React frontend is fully built, but every screen runs on in-memory mock services. There is no real authentication, no Gemini, no SQL validation and no database access yet. See [What is built and what is mocked](#what-is-built-and-what-is-mocked).
+> **Status: a real authentication API plus a complete frontend prototype on mock data.** The FastAPI app has account, session and administration endpoints (`/auth/*`, `/admin/*`) backed by PostgreSQL, but the React frontend is not connected to them yet: every screen still runs on in-memory mock services. There is no Gemini, no SQL validation and no query execution yet. See [What is built and what is mocked](#what-is-built-and-what-is-mocked).
 
 ## What is built and what is mocked
 
@@ -16,7 +16,7 @@ A secure, agentic Text-to-SQL data analyst. Ask questions about a relational dat
 | Auth and roles | Login with validation, session-expired and signed-out states, return to the requested page (only if the role may open it), role-based navigation, per-role route guards, "no access" pages | Sign-in is a mock with public demo accounts. Guards and hidden links are **not** security |
 | Profile settings | Display name, read-only email and role, time zone and date format (applied wherever dates appear), password form with validation, unsaved-changes warning | Saving is mocked. The password is never changed, stored or logged |
 | Data | Typed service layer (`AuthService`, `QueryService`, `ProfileService`, `AdminService`) with in-memory mocks | All data resets on reload. A FastAPI client replaces the mocks later without changing components |
-| Backend | App factory, CORS, `/`, `/health`, Pydantic settings, PostgreSQL 16 in Docker Compose with two databases (`shop_analytics`, `querypilot`), SQLAlchemy models and Alembic migrations for the 12 company tables, idempotent provisioning, transactional CSV loader, a SELECT-only `querypilot_reader` role, database tests | Authentication, Gemini, LangGraph agent, SQL validation, API endpoints, approvals, audit log, application tables |
+| Backend | App factory, CORS (with credentials), `/`, `/health`, Pydantic settings, PostgreSQL 16 in Docker Compose with two databases (`shop_analytics`, `querypilot`), SQLAlchemy models and Alembic migrations for the 12 company tables, idempotent provisioning, transactional CSV loader, a SELECT-only `querypilot_reader` role, **authentication and administration API** (`/auth/*`, `/admin/*`: signup, login, refresh-token rotation, logout, change password, approve/reject/role/deactivate/reactivate; Argon2id hashing, JWT in `HttpOnly` cookies, rate limiting, role checks on every request, audit log), its own migration for the application database, first-admin seed script, database and authentication tests | Gemini, LangGraph agent, SQL validation, query execution endpoints, approvals, query history. The frontend still uses mock services and is **not yet connected** to these endpoints |
 
 The frontend is never a security boundary. The backend phase must add real authentication, password hashing, secure session cookies, rate limiting, and a role and data-ownership check on every API request.
 
@@ -71,18 +71,21 @@ Frontend → API routes → agent orchestration (LangGraph) → SQL validation �
 QueryPilot/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py          # FastAPI app factory, CORS, /, /health
-│   │   ├── api/routes/      # HTTP routes (thin)
+│   │   ├── main.py          # FastAPI app factory, CORS, rate limiter, Origin check
+│   │   ├── api/routes/      # HTTP routes (thin): auth.py, admin.py
+│   │   ├── auth/            # Argon2id hashing, JWT and cookies, dependencies, seed script
 │   │   ├── core/config.py   # Pydantic Settings
 │   │   ├── database/        # engines, Base, provisioning, CSV loader
-│   │   ├── models/          # SQLAlchemy models (analytics.py = the 12 company tables)
-│   │   ├── schemas/ services/
+│   │   ├── models/          # SQLAlchemy models (analytics.py = company tables, app.py = users, tokens, audit log)
+│   │   ├── schemas/         # Pydantic request/response models
+│   │   ├── services/        # user_service, audit_service
 │   │   ├── agents/          # LangGraph orchestration (future)
 │   │   ├── security/        # SQL validation / policy (future)
 │   │   └── utils/
-│   ├── migrations/          # Alembic (shop_analytics); alembic.ini next to it
+│   ├── migrations/          # Alembic for shop_analytics (alembic.ini)
+│   ├── app_migrations/      # Alembic for the querypilot application database (app_alembic.ini)
 │   ├── data/                # fake sample company data: generator, validator, CSVs (git-ignored), test questions
-│   ├── tests/               # tests/db runs against real PostgreSQL
+│   ├── tests/               # tests/db and tests/auth run against real PostgreSQL
 │   ├── requirements.txt
 │   └── .env.example
 ├── frontend/                # React + Vite + TS + Tailwind (mock-data prototype)
@@ -143,14 +146,16 @@ python backend/data/validate_data.py
 cd backend
 python -m app.database.provision           # roles and the two databases; safe to repeat
 alembic upgrade head                       # create the 12 shop_analytics tables
+alembic -c app_alembic.ini upgrade head    # create users, refresh_tokens, audit_logs in querypilot
 python -m app.database.loader              # load the CSVs; safe to repeat
-pytest                                     # database tests need the running server
+python -m app.auth.seed                    # first admin from SEED_ADMIN_* (see docs/development.md)
+pytest                                     # database and auth tests need the running server
 docker compose down                        # stop (keeps data); add -v to DELETE the data volume
 ```
 
-Two databases are created: `shop_analytics` (company data) and `querypilot` (app data, empty for now). Queries
+Two databases are created: `shop_analytics` (company data) and `querypilot` (accounts, sessions and the account audit log). Queries
 will run as the `querypilot_reader` role, which can only `SELECT` from the 12 company tables. The port is bound
-to `127.0.0.1` only. Full details: [docs/database.md](docs/database.md).
+to `127.0.0.1` only. Full details: [docs/database.md](docs/database.md) and [docs/development.md](docs/development.md#authentication-backend).
 
 ## Running
 

@@ -6,9 +6,29 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
-# Engine creation is lazy: no connection is opened until first use.
-engine = create_engine(settings.database_url.get_secret_value(), pool_pre_ping=True)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+@lru_cache
+def get_app_engine() -> Engine:
+    """Owner role on the querypilot database (users, refresh tokens, audit log).
+
+    Engine creation is lazy: nothing connects, and no credentials are needed, until first use.
+    """
+    return create_engine(
+        settings.app_database_url,
+        pool_pre_ping=True,
+        connect_args={"options": "-c timezone=UTC"},
+    )
+
+
+@lru_cache
+def get_app_sessionmaker() -> sessionmaker[Session]:
+    return sessionmaker(bind=get_app_engine(), autoflush=False, expire_on_commit=False)
+
+
+def get_app_session() -> Iterator[Session]:
+    """FastAPI dependency. Routes commit explicitly; anything uncommitted is rolled back on close."""
+    with get_app_sessionmaker()() as session:
+        yield session
 
 
 @lru_cache
@@ -38,8 +58,3 @@ def get_analytics_reader_engine() -> Engine:
         pool_pre_ping=True,
         connect_args={"options": options},
     )
-
-
-def get_session() -> Iterator[Session]:
-    with SessionLocal() as session:
-        yield session
