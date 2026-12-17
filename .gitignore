@@ -33,6 +33,9 @@ coverage/
 *.log
 npm-debug.log*
 
+# Generated sample data (recreate with backend/data/generate_data.py)
+backend/data/csv/
+
 # Local DB / temp
 *.sqlite
 *.sqlite3

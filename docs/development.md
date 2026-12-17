@@ -12,11 +12,11 @@
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r backend/requirements.txt
 (cd frontend && npm install)
-cp .env.example .env && cp backend/.env.example backend/.env   # then fill in values
+# create a root .env first (variables listed in database.md#configuration)
 docker compose up -d
 ```
 
-`POSTGRES_PASSWORD` is required by Compose. Use the same credentials in `DATABASE_URL`.
+`POSTGRES_PASSWORD` is required by Compose. The full database workflow (roles, migrations, loading, tests) is in [database.md](database.md).
 
 ## Run
 

@@ -16,7 +16,7 @@ A secure, agentic Text-to-SQL data analyst. Ask questions about a relational dat
 | Auth and roles | Login with validation, session-expired and signed-out states, return to the requested page (only if the role may open it), role-based navigation, per-role route guards, "no access" pages | Sign-in is a mock with public demo accounts. Guards and hidden links are **not** security |
 | Profile settings | Display name, read-only email and role, time zone and date format (applied wherever dates appear), password form with validation, unsaved-changes warning | Saving is mocked. The password is never changed, stored or logged |
 | Data | Typed service layer (`AuthService`, `QueryService`, `ProfileService`, `AdminService`) with in-memory mocks | All data resets on reload. A FastAPI client replaces the mocks later without changing components |
-| Backend | App factory, CORS, `/`, `/health`, Pydantic settings, DB engine wiring, PostgreSQL in Docker Compose | Authentication, Gemini, LangGraph agent, SQL validation, read-only execution, approvals, audit log, tables |
+| Backend | App factory, CORS, `/`, `/health`, Pydantic settings, PostgreSQL 16 in Docker Compose with two databases (`shop_analytics`, `querypilot`), SQLAlchemy models and Alembic migrations for the 12 company tables, idempotent provisioning, transactional CSV loader, a SELECT-only `querypilot_reader` role, database tests | Authentication, Gemini, LangGraph agent, SQL validation, API endpoints, approvals, audit log, application tables |
 
 The frontend is never a security boundary. The backend phase must add real authentication, password hashing, secure session cookies, rate limiting, and a role and data-ownership check on every API request.
 
@@ -74,12 +74,15 @@ QueryPilot/
 │   │   ├── main.py          # FastAPI app factory, CORS, /, /health
 │   │   ├── api/routes/      # HTTP routes (thin)
 │   │   ├── core/config.py   # Pydantic Settings
-│   │   ├── database/        # engine/session, declarative Base
-│   │   ├── models/ schemas/ services/
+│   │   ├── database/        # engines, Base, provisioning, CSV loader
+│   │   ├── models/          # SQLAlchemy models (analytics.py = the 12 company tables)
+│   │   ├── schemas/ services/
 │   │   ├── agents/          # LangGraph orchestration (future)
 │   │   ├── security/        # SQL validation / policy (future)
 │   │   └── utils/
-│   ├── tests/
+│   ├── migrations/          # Alembic (shop_analytics); alembic.ini next to it
+│   ├── data/                # fake sample company data: generator, validator, CSVs (git-ignored), test questions
+│   ├── tests/               # tests/db runs against real PostgreSQL
 │   ├── requirements.txt
 │   └── .env.example
 ├── frontend/                # React + Vite + TS + Tailwind (mock-data prototype)
@@ -90,7 +93,7 @@ QueryPilot/
 │       ├── pages/           # how it works, terms, privacy, contact
 │       ├── services/        # typed service interfaces and mock/ implementations
 │       └── hooks/ lib/      # focus trap, dismiss, formatting, access rules
-├── docs/                    # architecture.md, development.md
+├── docs/                    # architecture.md, development.md, database.md
 ├── scripts/
 ├── docker-compose.yml
 └── .env.example
@@ -128,23 +131,26 @@ cd frontend && npm install
 
 ### 4. Environment variables
 
-```bash
-cp .env.example .env
-cp backend/.env.example backend/.env
-```
+Create a git-ignored `.env` in the repository root with the variables listed in [docs/database.md](docs/database.md#configuration) (application settings, the PostgreSQL admin account and the owner and read-only database roles). Generate each password with `python -c "import secrets; print(secrets.token_urlsafe(24))"`, and also set `SECRET_KEY` and `GOOGLE_API_KEY`. Settings are loaded by [backend/app/core/config.py](backend/app/core/config.py). The `.env.example` files are not in the repository yet (see Open issues in the docs).
 
-Edit the copies (never commit them). Set `GOOGLE_API_KEY`, `SECRET_KEY` (e.g. `python -c "import secrets; print(secrets.token_urlsafe(48))"`), and a database password. The same password must be used in `POSTGRES_PASSWORD` (root `.env`, used by Docker Compose) and in `DATABASE_URL` (`backend/.env`, or the root `.env`). Settings are loaded by [backend/app/core/config.py](backend/app/core/config.py).
-
-### 5. PostgreSQL (Docker Compose)
+### 5. PostgreSQL, schema and sample data
 
 ```bash
-docker compose up -d      # start (data persists in the querypilot_pgdata volume)
-docker compose ps         # check health
-docker compose down       # stop (keeps data)
-docker compose down -v    # stop and DELETE data
+docker compose up -d                       # start PostgreSQL 16 (data persists in the querypilot_pgdata volume)
+docker compose ps                          # wait for "healthy"
+python backend/data/generate_data.py       # sample CSVs (skip if backend/data/csv/ exists)
+python backend/data/validate_data.py
+cd backend
+python -m app.database.provision           # roles and the two databases; safe to repeat
+alembic upgrade head                       # create the 12 shop_analytics tables
+python -m app.database.loader              # load the CSVs; safe to repeat
+pytest                                     # database tests need the running server
+docker compose down                        # stop (keeps data); add -v to DELETE the data volume
 ```
 
-The port is bound to `127.0.0.1` only. No tables or data are created.
+Two databases are created: `shop_analytics` (company data) and `querypilot` (app data, empty for now). Queries
+will run as the `querypilot_reader` role, which can only `SELECT` from the 12 company tables. The port is bound
+to `127.0.0.1` only. Full details: [docs/database.md](docs/database.md).
 
 ## Running
 
