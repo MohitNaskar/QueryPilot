@@ -1,0 +1,537 @@
+[
+  {
+    "number": 1,
+    "question": "Which product category had the highest revenue growth over the last quarter?",
+    "columns": [
+      {
+        "name": "name",
+        "kind": "text"
+      },
+      {
+        "name": "q2_revenue",
+        "kind": "money"
+      },
+      {
+        "name": "q3_revenue",
+        "kind": "money"
+      },
+      {
+        "name": "growth",
+        "kind": "ratio"
+      }
+    ],
+    "rows": [
+      [
+        "Office Supplies",
+        "7403.72",
+        "11667.07",
+        "0.575838902605717125985315490"
+      ]
+    ]
+  },
+  {
+    "number": 2,
+    "question": "What was total net revenue last quarter, and how did it change from the quarter before?",
+    "columns": [
+      {
+        "name": "q3_revenue",
+        "kind": "money"
+      },
+      {
+        "name": "q2_revenue",
+        "kind": "money"
+      }
+    ],
+    "rows": [
+      [
+        "611326.55",
+        "522487.09"
+      ]
+    ]
+  },
+  {
+    "number": 3,
+    "question": "Which month had the highest net revenue in 2025?",
+    "columns": [
+      {
+        "name": "month",
+        "kind": "text"
+      },
+      {
+        "name": "net_revenue",
+        "kind": "money"
+      }
+    ],
+    "rows": [
+      [
+        "2025-11",
+        "308882.71"
+      ],
+      [
+        "2025-12",
+        "263731.39"
+      ],
+      [
+        "2025-10",
+        "151230.37"
+      ]
+    ]
+  },
+  {
+    "number": 4,
+    "question": "Who were our top 5 customers by net revenue last quarter?",
+    "columns": [
+      {
+        "name": "id",
+        "kind": "int"
+      },
+      {
+        "name": "full_name",
+        "kind": "text"
+      },
+      {
+        "name": "net_revenue",
+        "kind": "money"
+      }
+    ],
+    "rows": [
+      [
+        "731",
+        "Sara Robinson",
+        "5236.97"
+      ],
+      [
+        "235",
+        "Waltraud Hethur",
+        "4793.76"
+      ],
+      [
+        "172",
+        "Ulla-Britt Abrahamsson",
+        "4169.25"
+      ],
+      [
+        "1148",
+        "Heinz-Otto Sch\u00fcler",
+        "3998.23"
+      ],
+      [
+        "1461",
+        "Cheryl Molina",
+        "3865.40"
+      ]
+    ]
+  },
+  {
+    "number": 5,
+    "question": "What was the average order value last quarter compared with the quarter before?",
+    "columns": [
+      {
+        "name": "avg_order_value",
+        "kind": "money"
+      }
+    ],
+    "rows": [
+      [
+        "261.3122432113341204250295159"
+      ]
+    ]
+  },
+  {
+    "number": 6,
+    "question": "Which product category has the highest return rate?",
+    "columns": [
+      {
+        "name": "name",
+        "kind": "text"
+      },
+      {
+        "name": "return_rate",
+        "kind": "ratio"
+      }
+    ],
+    "rows": [
+      [
+        "Shoes",
+        "0.1813546977421704297159504734"
+      ],
+      [
+        "Clothing",
+        "0.1593245227606461086637298091"
+      ],
+      [
+        "Electronics",
+        "0.08141722408026755852842809365"
+      ],
+      [
+        "Sports & Outdoors",
+        "0.07221750212404418011894647409"
+      ],
+      [
+        "Home & Kitchen",
+        "0.05304864626898525203609949373"
+      ],
+      [
+        "Toys & Games",
+        "0.04928003972194637537239324727"
+      ],
+      [
+        "Beauty",
+        "0.04406432287561090966419675233"
+      ],
+      [
+        "Garden",
+        "0.04054878048780487804878048780"
+      ],
+      [
+        "Office Supplies",
+        "0.02301472112792867509848641924"
+      ],
+      [
+        "Books",
+        "0.02100271002710027100271002710"
+      ]
+    ]
+  },
+  {
+    "number": 7,
+    "question": "Which carrier delivers late most often?",
+    "columns": [
+      {
+        "name": "carrier",
+        "kind": "text"
+      },
+      {
+        "name": "delivered",
+        "kind": "int"
+      },
+      {
+        "name": "late",
+        "kind": "int"
+      },
+      {
+        "name": "late_rate",
+        "kind": "ratio"
+      }
+    ],
+    "rows": [
+      [
+        "SwiftShip",
+        "5695",
+        "1475",
+        "0.2589991220368744512730465320"
+      ],
+      [
+        "GreenPost",
+        "2741",
+        "478",
+        "0.1743889091572418825246260489"
+      ],
+      [
+        "BlueLine Express",
+        "5671",
+        "727",
+        "0.1281960853464997354963851173"
+      ],
+      [
+        "NorthStar Freight",
+        "4906",
+        "449",
+        "0.09152058703628210354667753771"
+      ]
+    ]
+  },
+  {
+    "number": 8,
+    "question": "Which of our top 20 best sellers last quarter are low on stock?",
+    "columns": [
+      {
+        "name": "name",
+        "kind": "text"
+      },
+      {
+        "name": "units_sold",
+        "kind": "int"
+      },
+      {
+        "name": "stock_quantity",
+        "kind": "int"
+      },
+      {
+        "name": "reorder_level",
+        "kind": "int"
+      }
+    ],
+    "rows": [
+      [
+        "Essential Shampoo",
+        "230",
+        "37",
+        "46"
+      ],
+      [
+        "Classic Facial Cleanser",
+        "140",
+        "1",
+        "28"
+      ],
+      [
+        "Essential Bluetooth Speaker",
+        "112",
+        "6",
+        "22"
+      ],
+      [
+        "Essential Bedding Set",
+        "111",
+        "5",
+        "22"
+      ],
+      [
+        "Premium Football",
+        "96",
+        "11",
+        "19"
+      ],
+      [
+        "Premium Water Bottle",
+        "94",
+        "10",
+        "19"
+      ],
+      [
+        "Essential Wooden Train Set",
+        "92",
+        "11",
+        "18"
+      ]
+    ]
+  },
+  {
+    "number": 9,
+    "question": "How many orders last quarter had a failed payment before a successful one?",
+    "columns": [
+      {
+        "name": "orders_with_retry",
+        "kind": "int"
+      },
+      {
+        "name": "share",
+        "kind": "ratio"
+      }
+    ],
+    "rows": [
+      [
+        "145",
+        "0.05459337349397590361445783133"
+      ]
+    ]
+  },
+  {
+    "number": 10,
+    "question": "Which promotion gave away the most discount in 2026?",
+    "columns": [
+      {
+        "name": "code",
+        "kind": "text"
+      },
+      {
+        "name": "discount_given",
+        "kind": "money"
+      },
+      {
+        "name": "orders",
+        "kind": "int"
+      }
+    ],
+    "rows": [
+      [
+        "SUMMER26",
+        "13327.32",
+        "238"
+      ],
+      [
+        "WELCOME10",
+        "12502.50",
+        "513"
+      ],
+      [
+        "BLACKFRIDAY26",
+        "11609.53",
+        "167"
+      ]
+    ]
+  },
+  {
+    "number": 11,
+    "question": "Which supplier's products earned the most net revenue last quarter?",
+    "columns": [
+      {
+        "name": "name",
+        "kind": "text"
+      },
+      {
+        "name": "net_revenue",
+        "kind": "money"
+      }
+    ],
+    "rows": [
+      [
+        "Johnson-Bishop",
+        "38355.66"
+      ],
+      [
+        "Brady-Thomas",
+        "34469.96"
+      ],
+      [
+        "Hansen Ltd",
+        "32806.42"
+      ]
+    ]
+  },
+  {
+    "number": 12,
+    "question": "Which product with at least 10 reviews has the lowest average rating?",
+    "columns": [
+      {
+        "name": "name",
+        "kind": "text"
+      },
+      {
+        "name": "avg_rating",
+        "kind": "money"
+      },
+      {
+        "name": "reviews",
+        "kind": "int"
+      }
+    ],
+    "rows": [
+      [
+        "Premium Perfume Spray",
+        "2.227272727272727272727272727",
+        "22"
+      ],
+      [
+        "Premium Garden Hose",
+        "2.3",
+        "10"
+      ],
+      [
+        "Classic Body Lotion",
+        "2.454545454545454545454545455",
+        "22"
+      ]
+    ]
+  },
+  {
+    "number": 13,
+    "question": "What share of customers who bought in Q2 2026 bought again in Q3 2026?",
+    "columns": [
+      {
+        "name": "q2_customers",
+        "kind": "int"
+      },
+      {
+        "name": "also_bought_in_q3",
+        "kind": "int"
+      },
+      {
+        "name": "retention",
+        "kind": "ratio"
+      }
+    ],
+    "rows": [
+      [
+        "1047",
+        "798",
+        "0.7621776504297994269340974212"
+      ]
+    ]
+  },
+  {
+    "number": 14,
+    "question": "Which three countries brought in the most net revenue last quarter?",
+    "columns": [
+      {
+        "name": "country",
+        "kind": "text"
+      },
+      {
+        "name": "net_revenue",
+        "kind": "money"
+      }
+    ],
+    "rows": [
+      [
+        "United States",
+        "244503.37"
+      ],
+      [
+        "United Kingdom",
+        "69774.59"
+      ],
+      [
+        "Germany",
+        "62778.10"
+      ]
+    ]
+  },
+  {
+    "number": 15,
+    "question": "Which product category has the highest gross margin last quarter?",
+    "columns": [
+      {
+        "name": "name",
+        "kind": "text"
+      },
+      {
+        "name": "gross_margin",
+        "kind": "ratio"
+      }
+    ],
+    "rows": [
+      [
+        "Beauty",
+        "0.6368524517143622178876048554"
+      ],
+      [
+        "Clothing",
+        "0.5724080262024245406136477212"
+      ],
+      [
+        "Shoes",
+        "0.5029680667955173500665289784"
+      ],
+      [
+        "Garden",
+        "0.4867658259442045729400927351"
+      ],
+      [
+        "Toys & Games",
+        "0.4531385942258238173407053184"
+      ],
+      [
+        "Sports & Outdoors",
+        "0.4256280174928276767441810510"
+      ],
+      [
+        "Office Supplies",
+        "0.4046936025187553971236000982"
+      ],
+      [
+        "Home & Kitchen",
+        "0.3758137770553721216224759706"
+      ],
+      [
+        "Books",
+        "0.3684239303777281633025014808"
+      ],
+      [
+        "Electronics",
+        "0.2083053510164688014289417562"
+      ]
+    ]
+  }
+]
