@@ -52,8 +52,11 @@ New environment variables (all loaded by `app/core/config.py`; put them in `.env
 | `POST /auth/refresh` | refresh cookie | Rotates the refresh token; a used token returns 401 |
 | `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` | signed in | Logout and a password change end every other session |
 | `GET /admin/users`, `POST /admin/users/{id}/approve`, `/reject`, `/reactivate`, `/deactivate`, `PATCH /admin/users/{id}/role` | active admin | Every change writes an audit entry in the same transaction |
+| `POST /query/validate` | any active role | Checks a SQL string without running it. Always `200`; `valid=false` carries the reasons. See [architecture.md](architecture.md#sql-validation) |
 
 Swagger lists all of them at `/docs`.
+
+`cd backend && pytest tests/security/test_validator.py tests/security/test_policy.py` runs the validator unit tests with **no database**; `tests/security/test_execute.py` needs the running PostgreSQL.
 
 ### Cookies
 
