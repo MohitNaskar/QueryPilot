@@ -1,0 +1,63 @@
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import 'tailwindcss';
+
+/*
+ * Theme tokens. Components use utilities (bg-ivory, text-ink, ...) and never raw hex values.
+ * Contrast notes (WCAG AA):
+ * - ink on ivory 9.9:1, ink on raised 11.2:1, ink on sage-tint 8.0:1
+ * - ink-soft (secondary text and control borders) >= 4.6:1 on ivory, raised and sage-tint
+ * - sage-deep (footer: sage darkened toward ink) carries ivory text at 5.7:1
+ * - sage on ivory is 2.6:1, so it is decorative only (dividers, chart fills, tints). Never text.
+ */
+@theme {
+  --color-ivory: #e5e8ce;
+  --color-sage: #789575;
+  --color-ink: #26382f;
+  --color-raised: #f3f4e4;
+  --color-warning: #7a5a12;
+  --color-danger: #8c3b2e;
+
+  --color-sage-tint: color-mix(in srgb, var(--color-sage) 25%, var(--color-ivory));
+  --color-sage-deep: color-mix(in srgb, var(--color-sage) 40%, var(--color-ink));
+  --color-ink-soft: color-mix(in srgb, var(--color-ink) 80%, var(--color-ivory));
+
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-ivory);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: normal;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

@@ -1,0 +1,200 @@
+# QueryPilot
+
+A secure, agentic Text-to-SQL data analyst. Ask questions about a relational database in natural language and (eventually) get validated, read-only SQL, results, charts, and explanations.
+
+> **Status: backend scaffold plus a complete frontend prototype on mock data.** The FastAPI app only has `/` and `/health`. The React frontend is fully built, but every screen runs on in-memory mock services. There is no real authentication, no Gemini, no SQL validation and no database access yet. See [What is built and what is mocked](#what-is-built-and-what-is-mocked).
+
+## What is built and what is mocked
+
+| Area | Built | Still mocked or not built |
+| --- | --- | --- |
+| Frontend screens | Login, Request access, Ask, Schema explorer, History, Audit log, Approvals, Users (admin), Profile settings, How it works, Terms, Privacy, Contact | Terms and Privacy text are draft placeholders that need legal review |
+| Access requests | `/signup` (name, work email, password, reason; no role choice) and a "Waiting for admin approval" screen. After correct credentials, pending, rejected and deactivated accounts each get a clear message and cannot enter the app | The mock keeps a salted digest of a new password in memory only, so the demo can tell a correct password from a wrong one. A real backend uses Argon2 or bcrypt and sends the request to a real administrator |
+| Administration | Admin role. Users page with Pending requests and All users tabs, search, role and status filters. Approve with a role (analyst or reviewer), reject with a reason, change role, deactivate and reactivate, all with confirmation. An admin cannot change their own role or deactivate the last active admin. Every action is written to the audit log. Admins do not run or approve queries | Rules are enforced by the mock service. The real server must enforce them on every request |
+| Ask | Question input, finding, charts, results table, copyable SQL, query trail, all states (empty, in progress with Cancel, success, retried, waiting for approval, rejected, blocked, failed, timed out, no rows). Reviewers cannot approve their own queries | Answers come from canned scenarios. There is no AI model, so unknown questions get the closest example, with a DEMO note |
+| Charts | Line for trends, bar for category comparisons, a large number for one value, and table-only when a chart would not help. Axes are titled with units and the data table is always shown | Chart choice comes from the mock scenario. A real backend would pick the chart type |
+| Auth and roles | Login with validation, session-expired and signed-out states, return to the requested page (only if the role may open it), role-based navigation, per-role route guards, "no access" pages | Sign-in is a mock with public demo accounts. Guards and hidden links are **not** security |
+| Profile settings | Display name, read-only email and role, time zone and date format (applied wherever dates appear), password form with validation, unsaved-changes warning | Saving is mocked. The password is never changed, stored or logged |
+| Data | Typed service layer (`AuthService`, `QueryService`, `ProfileService`, `AdminService`) with in-memory mocks | All data resets on reload. A FastAPI client replaces the mocks later without changing components |
+| Backend | App factory, CORS, `/`, `/health`, Pydantic settings, DB engine wiring, PostgreSQL in Docker Compose | Authentication, Gemini, LangGraph agent, SQL validation, read-only execution, approvals, audit log, tables |
+
+The frontend is never a security boundary. The backend phase must add real authentication, password hashing, secure session cookies, rate limiting, and a role and data-ownership check on every API request.
+
+### Demo accounts
+
+Every demo account uses the password `demo-password`.
+
+| Account | Email | What it shows |
+| --- | --- | --- |
+| Analyst | `analyst@demo.querypilot.test` | Ask, Schema, History |
+| Reviewer | `reviewer@demo.querypilot.test` | Also Audit log and Approvals |
+| Admin | `admin@demo.querypilot.test` | Users and Audit log |
+| Pending | `pending@demo.querypilot.test` | "Waiting for admin approval", no access |
+| Rejected | `rejected@demo.querypilot.test` | Rejection message with the reason, no access |
+| Deactivated | `deactivated@demo.querypilot.test` | Deactivation message, no access |
+
+The **Demo controls** dock at the bottom of every page triggers each Ask state, expires the session, switches between the three roles and makes the next contact or settings save fail. It reserves its own space, so it never covers content. Set `VITE_DEMO_CONTROLS=false` to hide it.
+
+## Problem statement
+
+Business users need answers from relational data without writing SQL, but naively executing LLM-generated SQL is unsafe (data modification, leakage, runaway queries). QueryPilot aims to make natural-language analytics safe by treating all generated SQL as untrusted input that must pass deterministic validation before it touches the database.
+
+## Planned features (backend not yet implemented)
+
+The frontend already shows each of these on mock data. The real behaviour is not built.
+
+- Schema and relationship understanding
+- Natural language → SQL generation
+- SQL validation before execution (SQLGlot) with read-only, allow-listed access
+- Self-correcting retries when execution fails
+- Charts and result explanations
+- Query history and audit logs (no secrets stored)
+- Human approval for expensive or sensitive queries
+- Query limits and timeouts
+
+## Technology stack
+
+| Layer    | Technology                                                                            |
+| -------- | ------------------------------------------------------------------------------------- |
+| Backend  | Python 3.11+, FastAPI, Uvicorn, LangGraph, Google Gemini, SQLAlchemy 2.x, SQLGlot, Pydantic |
+| Database | PostgreSQL (psycopg 3)                                                                |
+| Frontend | React, Vite, TypeScript, Tailwind CSS, ESLint, Prettier                               |
+| Tooling  | Git, venv + pip, pytest, Docker Compose                                               |
+
+## High-level architecture
+
+Frontend → API routes → agent orchestration (LangGraph) → SQL validation → database access (read-only) → PostgreSQL. See [docs/architecture.md](docs/architecture.md).
+
+## Repository structure
+
+```
+QueryPilot/
+├── backend/
+│   ├── app/
+│   │   ├── main.py          # FastAPI app factory, CORS, /, /health
+│   │   ├── api/routes/      # HTTP routes (thin)
+│   │   ├── core/config.py   # Pydantic Settings
+│   │   ├── database/        # engine/session, declarative Base
+│   │   ├── models/ schemas/ services/
+│   │   ├── agents/          # LangGraph orchestration (future)
+│   │   ├── security/        # SQL validation / policy (future)
+│   │   └── utils/
+│   ├── tests/
+│   ├── requirements.txt
+│   └── .env.example
+├── frontend/                # React + Vite + TS + Tailwind (mock-data prototype)
+│   └── src/
+│       ├── app/             # router, auth and preferences providers, route guard
+│       ├── components/      # layout (navbar, footer, demo dock) and ui primitives
+│       ├── features/        # ask, schema, history, audit, approvals, settings, auth
+│       ├── pages/           # how it works, terms, privacy, contact
+│       ├── services/        # typed service interfaces and mock/ implementations
+│       └── hooks/ lib/      # focus trap, dismiss, formatting, access rules
+├── docs/                    # architecture.md, development.md
+├── scripts/
+├── docker-compose.yml
+└── .env.example
+```
+
+## Prerequisites
+
+- Python 3.11+
+- Node.js 20.19+ (or 22+) and npm
+- Docker (with Compose v2)
+- Git
+
+## Setup
+
+All commands are run from the repository root unless noted.
+
+### 1. Python virtual environment
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### 2. Backend dependencies
+
+```bash
+pip install -r backend/requirements.txt
+```
+
+### 3. Frontend dependencies
+
+```bash
+cd frontend && npm install
+```
+
+### 4. Environment variables
+
+```bash
+cp .env.example .env
+cp backend/.env.example backend/.env
+```
+
+Edit the copies (never commit them). Set `GOOGLE_API_KEY`, `SECRET_KEY` (e.g. `python -c "import secrets; print(secrets.token_urlsafe(48))"`), and a database password. The same password must be used in `POSTGRES_PASSWORD` (root `.env`, used by Docker Compose) and in `DATABASE_URL` (`backend/.env`, or the root `.env`). Settings are loaded by [backend/app/core/config.py](backend/app/core/config.py).
+
+### 5. PostgreSQL (Docker Compose)
+
+```bash
+docker compose up -d      # start (data persists in the querypilot_pgdata volume)
+docker compose ps         # check health
+docker compose down       # stop (keeps data)
+docker compose down -v    # stop and DELETE data
+```
+
+The port is bound to `127.0.0.1` only. No tables or data are created.
+
+## Running
+
+Backend (from `backend/`, venv active):
+
+```bash
+cd backend
+uvicorn app.main:app --reload
+```
+
+Frontend (from `frontend/`):
+
+```bash
+cd frontend
+npm run dev
+```
+
+- API: http://localhost:8000 — health: http://localhost:8000/health
+- Swagger UI: http://localhost:8000/docs (ReDoc: `/redoc`)
+- Frontend: http://localhost:5173 (sign in with a demo account above; if the port is taken, Vite
+  picks the next free one and the backend CORS setting `FRONTEND_URL` must match it)
+
+### Frontend routes
+
+| Path | Who | Page |
+| --- | --- | --- |
+| `/login`, `/signup`, `/how-it-works`, `/terms`, `/privacy`, `/contact` | Public | Sign in, Request access and the footer pages |
+| `/settings` | Any signed-in user | Profile settings |
+| `/ask`, `/schema`, `/history`, `/history/:runId` | Analyst, reviewer | Ask, Schema explorer, History, one past answer |
+| `/approvals` | Reviewer | Approvals |
+| `/audit` | Reviewer, admin | Audit log (admins also see account actions) |
+| `/admin/users` | Admin | Users |
+
+Signed-out visitors are sent to Login and returned afterwards. A signed-in user who opens a page their role does not have sees "no access".
+
+## Testing and linting
+
+```bash
+cd backend && pytest
+cd frontend && npm run lint && npm run typecheck && npm run format:check && npm run build
+```
+
+The frontend has no automated tests yet; it was checked by hand in a browser at 375, 768 and 1440px.
+
+## Roadmap
+
+1. **Phase 1** – Project initialization (done)
+2. **Phase 2** – Frontend prototype on mock data: roles, access requests, administration, charts (done)
+3. Database connection, schema introspection, audit tables
+4. SQL validation and read-only execution layer (SQLGlot, limits, timeouts)
+5. LangGraph agent: generation, validation, execution, self-correction
+6. Human-approval flow for expensive/sensitive queries
+7. Connect the frontend to the real API: authentication, query history, hardening
