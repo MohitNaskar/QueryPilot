@@ -2,7 +2,7 @@
 
 A secure, agentic Text-to-SQL data analyst. Ask questions about a relational database in natural language and (eventually) get validated, read-only SQL, results, charts, and explanations.
 
-> **Status: a real authentication API plus a complete frontend prototype on mock data.** The FastAPI app has account, session and administration endpoints (`/auth/*`, `/admin/*`) backed by PostgreSQL, but the React frontend is not connected to them yet: every screen still runs on in-memory mock services. There is no Gemini, no SQL validation and no query execution yet. See [What is built and what is mocked](#what-is-built-and-what-is-mocked).
+> **Status: authentication and SQL validation APIs plus a complete frontend prototype on mock data.** The FastAPI app has account, session and administration endpoints (`/auth/*`, `/admin/*`) backed by PostgreSQL, and a SQL validator (`POST /query/validate`) that checks a query without running it. The React frontend is not connected to the backend yet: every screen still runs on in-memory mock services. There is no Gemini, no agent and no query execution yet. See [What is built and what is mocked](#what-is-built-and-what-is-mocked).
 
 ## What is built and what is mocked
 
@@ -16,7 +16,7 @@ A secure, agentic Text-to-SQL data analyst. Ask questions about a relational dat
 | Auth and roles | Login with validation, session-expired and signed-out states, return to the requested page (only if the role may open it), role-based navigation, per-role route guards, "no access" pages | Sign-in is a mock with public demo accounts. Guards and hidden links are **not** security |
 | Profile settings | Display name, read-only email and role, time zone and date format (applied wherever dates appear), password form with validation, unsaved-changes warning | Saving is mocked. The password is never changed, stored or logged |
 | Data | Typed service layer (`AuthService`, `QueryService`, `ProfileService`, `AdminService`) with in-memory mocks | All data resets on reload. A FastAPI client replaces the mocks later without changing components |
-| Backend | App factory, CORS (with credentials), `/`, `/health`, Pydantic settings, PostgreSQL 16 in Docker Compose with two databases (`shop_analytics`, `querypilot`), SQLAlchemy models and Alembic migrations for the 12 company tables, idempotent provisioning, transactional CSV loader, a SELECT-only `querypilot_reader` role, **authentication and administration API** (`/auth/*`, `/admin/*`: signup, login, refresh-token rotation, logout, change password, approve/reject/role/deactivate/reactivate; Argon2id hashing, JWT in `HttpOnly` cookies, rate limiting, role checks on every request, audit log), its own migration for the application database, first-admin seed script, database and authentication tests | Gemini, LangGraph agent, SQL validation, query execution endpoints, approvals, query history. The frontend still uses mock services and is **not yet connected** to these endpoints |
+| Backend | App factory, CORS (with credentials), `/`, `/health`, Pydantic settings, PostgreSQL 16 in Docker Compose with two databases (`shop_analytics`, `querypilot`), SQLAlchemy models and Alembic migrations for the 12 company tables, idempotent provisioning, transactional CSV loader, a SELECT-only `querypilot_reader` role, **authentication and administration API** (`/auth/*`, `/admin/*`: signup, login, refresh-token rotation, logout, change password, approve/reject/role/deactivate/reactivate; Argon2id hashing, JWT in `HttpOnly` cookies, rate limiting, role checks on every request, audit log), its own migration for the application database, first-admin seed script, **SQL validator** (`POST /query/validate`: single `SELECT` only, 12-table allow-list, no DDL/DML/session control, dangerous-function deny-list, sensitive-column and cost flags for approval, enforced 1,000-row `LIMIT`), database, authentication and validator tests | Gemini, LangGraph agent, query execution, the approval workflow, query history. The frontend still uses mock services and is **not yet connected** to these endpoints |
 
 The frontend is never a security boundary. The backend phase must add real authentication, password hashing, secure session cookies, rate limiting, and a role and data-ownership check on every API request.
 
@@ -80,12 +80,12 @@ QueryPilot/
 │   │   ├── schemas/         # Pydantic request/response models
 │   │   ├── services/        # user_service, audit_service
 │   │   ├── agents/          # LangGraph orchestration (future)
-│   │   ├── security/        # SQL validation / policy (future)
+│   │   ├── security/        # SQL validator: policy.py (allow-lists), validator.py, cost.py
 │   │   └── utils/
 │   ├── migrations/          # Alembic for shop_analytics (alembic.ini)
 │   ├── app_migrations/      # Alembic for the querypilot application database (app_alembic.ini)
 │   ├── data/                # fake sample company data: generator, validator, CSVs (git-ignored), test questions
-│   ├── tests/               # tests/db and tests/auth run against real PostgreSQL
+│   ├── tests/               # tests/db, tests/auth and tests/security (the last also has pure unit tests)
 │   ├── requirements.txt
 │   └── .env.example
 ├── frontend/                # React + Vite + TS + Tailwind (mock-data prototype)
