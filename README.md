@@ -2,7 +2,7 @@
 
 A secure, agentic Text-to-SQL data analyst. Ask questions about a relational database in natural language and (eventually) get validated, read-only SQL, results, charts, and explanations.
 
-> **Status: authentication and SQL validation APIs plus a complete frontend prototype on mock data.** The FastAPI app has account, session and administration endpoints (`/auth/*`, `/admin/*`) backed by PostgreSQL, and a SQL validator (`POST /query/validate`) that checks a query without running it. The React frontend is not connected to the backend yet: every screen still runs on in-memory mock services. There is no Gemini, no agent and no query execution yet. See [What is built and what is mocked](#what-is-built-and-what-is-mocked).
+> **Status: authentication, SQL validation, an AI agent, query history, approvals and an audit API on the backend, plus a complete frontend prototype on mock data.** The FastAPI app has account, session and administration endpoints (`/auth/*`, `/admin/*`) backed by PostgreSQL, a SQL validator (`POST /query/validate`), and a LangGraph agent in `ai/` behind `POST /query/ask` (needs a `GOOGLE_API_KEY`), saved query history, reviewer approvals (`/approvals`) and an audit API (`/audit`). The React frontend is not connected to the backend: every screen still runs on in-memory mock services. See [What is built and what is mocked](#what-is-built-and-what-is-mocked).
 
 ## What is built and what is mocked
 
@@ -16,7 +16,7 @@ A secure, agentic Text-to-SQL data analyst. Ask questions about a relational dat
 | Auth and roles | Login with validation, session-expired and signed-out states, return to the requested page (only if the role may open it), role-based navigation, per-role route guards, "no access" pages | Sign-in is a mock with public demo accounts. Guards and hidden links are **not** security |
 | Profile settings | Display name, read-only email and role, time zone and date format (applied wherever dates appear), password form with validation, unsaved-changes warning | Saving is mocked. The password is never changed, stored or logged |
 | Data | Typed service layer (`AuthService`, `QueryService`, `ProfileService`, `AdminService`) with in-memory mocks | All data resets on reload. A FastAPI client replaces the mocks later without changing components |
-| Backend | App factory, CORS (with credentials), `/`, `/health`, Pydantic settings, PostgreSQL 16 in Docker Compose with two databases (`shop_analytics`, `querypilot`), SQLAlchemy models and Alembic migrations for the 12 company tables, idempotent provisioning, transactional CSV loader, a SELECT-only `querypilot_reader` role, **authentication and administration API** (`/auth/*`, `/admin/*`: signup, login, refresh-token rotation, logout, change password, approve/reject/role/deactivate/reactivate; Argon2id hashing, JWT in `HttpOnly` cookies, rate limiting, role checks on every request, audit log), its own migration for the application database, first-admin seed script, **SQL validator** (`POST /query/validate`: single `SELECT` only, 12-table allow-list, no DDL/DML/session control, dangerous-function deny-list, sensitive-column and cost flags for approval, enforced 1,000-row `LIMIT`), database, authentication and validator tests | Gemini, LangGraph agent, query execution, the approval workflow, query history. The frontend still uses mock services and is **not yet connected** to these endpoints |
+| Backend | App factory, CORS (with credentials), `/`, `/health`, Pydantic settings, PostgreSQL 16 in Docker Compose with two databases (`shop_analytics`, `querypilot`), SQLAlchemy models and Alembic migrations for the 12 company tables, idempotent provisioning, transactional CSV loader, a SELECT-only `querypilot_reader` role, **authentication and administration API** (`/auth/*`, `/admin/*`: signup, login, refresh-token rotation, logout, change password, approve/reject/role/deactivate/reactivate; Argon2id hashing, JWT in `HttpOnly` cookies, rate limiting, role checks on every request, audit log), its own migration for the application database, first-admin seed script, **SQL validator** (`POST /query/validate`: single `SELECT` only, 12-table allow-list, no DDL/DML/session control, dangerous-function deny-list, sensitive-column and cost flags for approval, enforced 1,000-row `LIMIT`), the **agent** in [ai/](ai/README.md) (a LangGraph workflow: schema context, Gemini SQL generation with a 10-model fallback cascade, validation, read-only execution with a per-transaction timeout, up to 2 retries with the error fed back, a one-sentence finding and a rule-based chart choice; stops at `awaiting_approval` for sensitive or expensive queries), **persistence and approvals** (`POST /query/ask`, `GET /query/history`, `GET /query/{run_id}`; `GET /approvals`, `POST /approvals/{run_id}/approve` and `/reject`; `GET /audit`: every run, SQL attempt and decision is saved, an approved query resumes from its saved state, reviewers cannot decide their own queries, reviewers see query audit entries and admins see all), database, authentication, validator, agent and approval tests | `POST /query/ask` waits up to 25 seconds and then answers `202` with a `running` run to poll. There is no cancel endpoint, and runs left `running` by a server restart are not cleaned up. The frontend still uses mock services and is **not yet connected** to these endpoints. Live Gemini tests need a key |
 
 The frontend is never a security boundary. The backend phase must add real authentication, password hashing, secure session cookies, rate limiting, and a role and data-ownership check on every API request.
 
@@ -78,16 +78,17 @@ QueryPilot/
 │   │   ├── database/        # engines, Base, provisioning, CSV loader
 │   │   ├── models/          # SQLAlchemy models (analytics.py = company tables, app.py = users, tokens, audit log)
 │   │   ├── schemas/         # Pydantic request/response models
-│   │   ├── services/        # user_service, audit_service
+│   │   ├── services/        # user_service, audit_service, query_service (the only importer of ai/)
 │   │   ├── agents/          # LangGraph orchestration (future)
 │   │   ├── security/        # SQL validator: policy.py (allow-lists), validator.py, cost.py
 │   │   └── utils/
 │   ├── migrations/          # Alembic for shop_analytics (alembic.ini)
 │   ├── app_migrations/      # Alembic for the querypilot application database (app_alembic.ini)
 │   ├── data/                # fake sample company data: generator, validator, CSVs (git-ignored), test questions
-│   ├── tests/               # tests/db, tests/auth and tests/security (the last also has pure unit tests)
+│   ├── tests/               # tests/db, tests/auth, tests/security and tests/agent (several have pure unit tests)
 │   ├── requirements.txt
 │   └── .env.example
+├── ai/                      # the agent: Gemini cascade, schema context, LangGraph graph (never imports backend/)
 ├── frontend/                # React + Vite + TS + Tailwind (mock-data prototype)
 │   └── src/
 │       ├── app/             # router, auth and preferences providers, route guard
@@ -204,8 +205,8 @@ The frontend has no automated tests yet; it was checked by hand in a browser at 
 
 1. **Phase 1** – Project initialization (done)
 2. **Phase 2** – Frontend prototype on mock data: roles, access requests, administration, charts (done)
-3. Database connection, schema introspection, audit tables
-4. SQL validation and read-only execution layer (SQLGlot, limits, timeouts)
-5. LangGraph agent: generation, validation, execution, self-correction
-6. Human-approval flow for expensive/sensitive queries
+3. Database connection, schema introspection, audit tables (done)
+4. SQL validation and read-only execution layer (SQLGlot, limits, timeouts) (done)
+5. LangGraph agent: generation, validation, execution, self-correction (done)
+6. Query history, human-approval flow and audit API (done)
 7. Connect the frontend to the real API: authentication, query history, hardening

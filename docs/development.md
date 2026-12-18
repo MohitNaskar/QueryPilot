@@ -53,10 +53,32 @@ New environment variables (all loaded by `app/core/config.py`; put them in `.env
 | `POST /auth/logout`, `GET /auth/me`, `POST /auth/change-password` | signed in | Logout and a password change end every other session |
 | `GET /admin/users`, `POST /admin/users/{id}/approve`, `/reject`, `/reactivate`, `/deactivate`, `PATCH /admin/users/{id}/role` | active admin | Every change writes an audit entry in the same transaction |
 | `POST /query/validate` | any active role | Checks a SQL string without running it. Always `200`; `valid=false` carries the reasons. See [architecture.md](architecture.md#sql-validation) |
+| `POST /query/ask`, `GET /query/history`, `GET /query/{run_id}` | analyst, reviewer | Ask a question (`200`, or `202` with a `running` run to poll after 25 s), list own questions, open one run |
+| `GET /approvals`, `POST /approvals/{run_id}/approve`, `/reject` | reviewer | Decide queries that need approval. Never your own. See [architecture.md](architecture.md#persistence-history-and-approvals) |
+| `GET /audit` | reviewer (query entries), admin (all) | Filters `action`, `search`, `limit`, `offset` |
 
 Swagger lists all of them at `/docs`.
 
 `cd backend && pytest tests/security/test_validator.py tests/security/test_policy.py` runs the validator unit tests with **no database**; `tests/security/test_execute.py` needs the running PostgreSQL.
+
+### The agent
+
+The agent lives in the top-level [ai/](../ai/README.md) folder and uses the same virtual environment (no extra install: LangGraph and the Gemini client are already in `requirements.txt`). `pytest.ini` puts the repository root on the path, and `backend/app/services/query_service.py` does the same for processes started from `backend/`.
+
+```bash
+cd backend
+pytest tests/agent/test_nodes.py tests/agent/test_graph.py   # no database, no API key
+pytest tests/agent                                           # with PostgreSQL running; the live test skips without a key
+GOOGLE_API_KEY=... pytest tests/agent/test_integration.py -v # live Gemini + PostgreSQL
+```
+
+To try the agent from a Python shell (set `GOOGLE_API_KEY` in `.env`, with the database running and loaded). `run_agent` runs the graph and saves nothing; the API (`POST /query/ask`) uses `run_query`, which also saves the run, its attempts and an audit entry:
+
+```python
+from app.services.query_service import run_agent
+state = run_agent("Which carrier delivers late most often?", run_id="demo", user_id=1)
+print(state["status"], state["finding"])
+```
 
 ### Cookies
 
@@ -81,9 +103,10 @@ only a `pending` request can be approved or rejected.
 
 ### Tests
 
-`cd backend && pytest tests/auth` runs against real PostgreSQL in a throwaway database
-(`querypilot_auth_test`) that is created, migrated and dropped by the tests, so your real `querypilot`
-data is never touched. The hashing and token tests need no database. As with `tests/db`, the tests are skipped
+`cd backend && pytest tests/auth tests/query tests/approvals tests/audit` runs against real PostgreSQL in a throwaway database
+(`querypilot_auth_test`) that is created, migrated and dropped by the tests (fixtures in `tests/conftest.py`), so your real `querypilot`
+data is never touched. The query, approval and audit tests use a keyword-driven fake agent (`tests/fakes.py`); `tests/approvals/test_end_to_end.py`
+runs the real graph, validator and read-only database with a mock model. The hashing and token tests need no database. As with `tests/db`, the tests are skipped
 when PostgreSQL is unreachable unless `REQUIRE_DB_TESTS=1`.
 
 ## Run

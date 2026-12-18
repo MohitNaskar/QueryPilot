@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status.** Built on the backend: the FastAPI app, PostgreSQL with the read-only role, authentication and administration (`/auth`, `/admin`), and the **SQL validator** with `POST /query/validate` (see [SQL validation](#sql-validation)). Not built yet: the LangGraph agent, Gemini, the executor and approvals. The frontend is a complete prototype that runs on in-memory mock services behind typed interfaces (`AuthService`, `QueryService`, `ProfileService`, `AdminService`) and is not connected to the backend yet. The frontend is never a security boundary.
+> **Status.** Built on the backend: the FastAPI app, PostgreSQL with the read-only role, authentication and administration (`/auth`, `/admin`), the **SQL validator** with `POST /query/validate` (see [SQL validation](#sql-validation)), and the **agent** in `ai/` (see [The agent](#the-agent-ai)), which can be called from Python but has no API route yet. Not built yet: approvals and the executor as a separate service. The frontend is a complete prototype that runs on in-memory mock services behind typed interfaces (`AuthService`, `QueryService`, `ProfileService`, `AdminService`) and is not connected to the backend yet. The frontend is never a security boundary.
 
 ## Layers
 
@@ -8,7 +8,7 @@
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Frontend (`frontend/`)                               | UI only; talks to the API over HTTP. No DB or LLM access.                                                                                                |
 | API (`backend/app/api`)                              | Thin HTTP routes, request/response schemas, no business logic.                                                                                           |
-| Agent orchestration (`backend/app/agents`)           | LangGraph workflow: schema context → SQL generation → validation → execution → retry/explain. Never imported by routes' internals; invoked via services. |
+| Agent orchestration (`ai/`)                          | **Built (not yet reachable from an API route).** The Gemini model cascade, the schema description and the LangGraph workflow: schema context → SQL generation → validation → read-only execution → retry/explain. A top-level package next to `backend/` and `frontend/`, called only through `backend/app/services/query_service.py`. |
 | SQL validation / security (`backend/app/security`)   | Deterministic SQLGlot-based checks: single SELECT statement, table allow-list, no DDL/DML, dangerous-function deny-list, sensitive-column and cost flags, enforced row limit. **Built**, see below. |
 | Database access (`backend/app/database`, `services`) | The only code that runs SQL. Uses a read-only role, statement timeouts, row limits, parameterized queries.                                               |
 | Persistence (`models`)                               | Query history and audit trail (no passwords, API keys, or secrets).                                                                                      |
@@ -61,6 +61,55 @@ The validator is a **filter, not a sandbox**: it parses SQL the way SQLGlot does
 ### API
 
 `POST /query/validate` (any signed-in, active role) takes `{"sql": "..."}` (1 to 8,000 characters) and always answers `200` with `{valid, sql, errors, warnings, sensitive_columns, needs_approval, cost_estimate}`. An invalid query is a normal result, not an error; `422` only means a malformed request body. It does not run the query.
+
+## The agent (`ai/`)
+
+[ai/](../ai/README.md) holds everything that talks to the model. It is a sibling of `backend/` and uses the same virtual environment.
+
+**Direction of dependencies.** The backend imports from `ai/`; `ai/` never imports from `backend/` (a test enforces this). Everything it needs is **injected** by [query_service.py](../backend/app/services/query_service.py): the validator, the read-only engine, the schema metadata and policy values, and the API key.
+
+**`ai/` never connects to the database directly.** It receives an engine and uses it only inside the execute step. It holds no password, reads no settings and creates no engine of its own.
+
+```mermaid
+flowchart LR
+    SVC[query_service.py<br/>backend wiring] -->|llm, validator, engine, schema| AG
+    subgraph AI[ai/ package]
+        AG[LangGraph agent] --> LLM[Gemini cascade]
+    end
+    AG -->|candidate SQL| VAL[SQL validator<br/>backend/app/security]
+    VAL -->|rewritten SQL| AG
+    AG -->|rewritten SQL| ENG[Injected read-only engine]
+    ENG --> PG[(PostgreSQL<br/>querypilot_reader)]
+```
+
+Flow: the model writes SQL, the validator decides, and only the validator's rewritten SQL runs, in a read-only transaction with a statement timeout set **per transaction** (`SET TRANSACTION READ ONLY`, `SET LOCAL statement_timeout`), never relying on role defaults. Rejections and database errors go back to the model for up to two retries. A query that needs approval stops the run (`awaiting_approval`) before anything is executed.
+
+**What leaves the system.** The model sees the question, the schema description and, to write the one-sentence finding, the first five result rows of an already-validated query (configurable, `0` sends none). Sensitive queries do not execute without approval, so their rows are not sent to the model. (After a reviewer approves one, its rows are run and stored, see below.)
+
+## Persistence, history and approvals
+
+[query_service.py](../backend/app/services/query_service.py) wraps the agent and saves every run in the application database (`querypilot`, migration `0002`): `query_runs` (the question, status, finding, chart, result rows, trail), `query_attempts` (each SQL attempt, upserted by run and attempt number) and `query_approvals` (one per parked run, with the reviewer's decision). Every finished run writes one `query.completed` audit entry; its `meta` holds the question, status, SQL, row count and duration, **never result rows**.
+
+| Route | Who | Notes |
+|---|---|---|
+| `POST /query/ask` | analyst, reviewer (not admin) | 10 per minute per IP. Waits up to 25 s, see below |
+| `GET /query/history` | analyst, reviewer | Own runs only, newest first, `status`, `search`, `limit`, `offset` |
+| `GET /query/{run_id}` | owner or any reviewer | A non-owner analyst and admins get 403 |
+| `GET /approvals`, `POST /approvals/{run_id}/approve`, `/reject` | reviewer only | Reject needs a reason of 10 to 500 characters |
+| `GET /audit` | reviewer (query entries only), admin (all) | `action` (family or exact), `search`, paging |
+
+**Approval resumption.** A run that needs approval is parked: its whole agent state is saved in `query_runs.saved_state` and the run is `awaiting_approval`. Approving loads that state, sets `approval_granted` and `skip_to_execution`, and runs the same graph again; the generate and validate steps return immediately and only the execute step does the work, so the model is not asked again. `saved_state` is cleared as soon as a run finishes (or is rejected).
+
+What protects the approval:
+
+- The approval row is locked (`SELECT ... FOR UPDATE`), so two reviewers approving at once give one `200` and one `409`. The decision is committed **before** the agent runs, so no lock is held during the run.
+- A reviewer cannot decide their own query (403). This is checked on the server, not only in the UI.
+- The stored SQL is **validated again** at approval time and must equal the SQL the reviewer was shown (the last attempt). If not, the run is blocked and the agent is not resumed. The run's `run_id` and `user_id` are taken from the database row, never from the stored state.
+- If the resumed execution fails, the run is `failed` but the decision stays recorded.
+
+**The 25-second guard.** A run can take minutes in the worst case (three attempts, each possibly several Gemini calls of up to 30 s), and a host's proxy may cut a request at about 30 s. `POST /query/ask` therefore starts the run on a worker thread and waits at most 25 s. If it finishes, the answer is `200`. If not, the answer is `202` with the run as `running`; the worker keeps going and saves the outcome, and the client polls `GET /query/{run_id}`. Known limits: the workers are threads inside one process (4 at a time), so a restart leaves such runs `running` with no cleanup yet; there is no cancel endpoint; and the approve endpoint resumes the agent inside the request (no 202).
+
+**Privacy.** A query that reads sensitive columns only runs after approval, and then its rows **are stored** in `query_runs.rows` so the requester can open the answer. They are readable by the requester and by reviewers through `GET /query/{run_id}`. A retention policy for stored rows is still open.
 
 ## Diagram
 

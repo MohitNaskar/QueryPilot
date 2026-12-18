@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.models.app import User
 from app.security.policy import MAX_SQL_LENGTH
-from tests.auth.conftest import login
+from tests.conftest import login
 
 
 def post(client, sql):
@@ -91,5 +91,6 @@ def test_the_origin_check_applies_to_validation_too(analyst_client) -> None:
     assert response.status_code == 403
 
 
-def test_get_is_not_allowed(analyst_client) -> None:
-    assert analyst_client.get("/query/validate").status_code == 405
+def test_get_is_not_a_way_to_validate(analyst_client) -> None:
+    # /query/validate is POST-only; a GET is read as a run id (/query/{run_id}) and finds nothing.
+    assert analyst_client.get("/query/validate").status_code == 404

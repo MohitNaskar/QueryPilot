@@ -12,7 +12,7 @@ from psycopg import errors, sql
 from app.core.config import BACKEND_DIR
 from tests.db.conftest import connect
 
-APP_TABLES = {"users", "refresh_tokens", "audit_logs"}
+APP_TABLES = {"users", "refresh_tokens", "audit_logs", "query_runs", "query_attempts", "query_approvals"}
 MIGRATION_DB = "querypilot_migration_test"
 
 
