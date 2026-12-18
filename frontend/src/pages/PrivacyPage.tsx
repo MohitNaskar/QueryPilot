@@ -55,12 +55,15 @@ export function PrivacyPage() {
           body: (
             <>
               <p>
-                To generate SQL, QueryPilot sends your questions and schema details (table and
+                To generate SQL, QueryPilot sends your question and schema details (table and
                 column names and types) to Google Gemini, a service provided by Google.
               </p>
               <p>
-                [Whether query results are also sent to Gemini to write explanations has not been
-                decided. If they are, this policy must say so before launch.]
+                After a query runs, up to five rows of non-sensitive results may also be sent to
+                Gemini to generate a plain-language summary of the answer. Sensitive queries —
+                those that touch personal data such as names, email addresses or cost information
+                — are never executed without a reviewer&apos;s approval, and their results are
+                not retained in our database.
               </p>
             </>
           ),

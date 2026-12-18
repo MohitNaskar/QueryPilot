@@ -1,5 +1,4 @@
-"""Known validator limitations, tracked as strict xfails: each one passes the day the validator is fixed,
-and strict mode then fails the run so the marker gets removed."""
+"""Regression tests for previously-known validator false positives."""
 
 from __future__ import annotations
 
@@ -8,14 +7,6 @@ import pytest
 from app.security import validate
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "The whole-row-reference rule treats a bare name equal to a table name as the whole table, so an "
-        "output alias such as COUNT(*) AS customers, used in ORDER BY, is flagged as reading every "
-        "sensitive column of customers."
-    ),
-)
 @pytest.mark.parametrize(
     "sql",
     [

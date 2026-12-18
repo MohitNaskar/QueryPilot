@@ -123,6 +123,7 @@ class QueryRun(AppBase):
     # Up to 1,000 analytics rows. A query that reads sensitive columns only runs after a reviewer
     # approved it, and then its rows are stored here so the requester can open the answer.
     rows: Mapped[list[Any] | None] = mapped_column(NullableJSONB, nullable=True)
+    row_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     execution_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error: Mapped[dict[str, Any] | None] = mapped_column(NullableJSONB, nullable=True)
     trail: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))

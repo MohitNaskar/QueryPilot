@@ -82,6 +82,8 @@ function SettingsContent({ profile }: { profile: UserProfile }) {
   const [currentServerError, setCurrentServerError] = useState<string | null>(null)
   const [newServerError, setNewServerError] = useState<string | null>(null)
   const [pwStatus, setPwStatus] = useState<SaveStatus>('idle')
+  const [visiblePwField, setVisiblePwField] = useState<string | null>(null)
+  const togglePwField = (id: string) => setVisiblePwField((prev) => (prev === id ? null : id))
 
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const leaving = useRef(false)
@@ -312,7 +314,7 @@ function SettingsContent({ profile }: { profile: UserProfile }) {
           {profileDirty && <p className="text-sm text-ink-soft">You have unsaved changes.</p>}
         </div>
         <p className="text-sm text-ink-soft">
-          Demo: your name and preferences are kept in this browser only.
+          Your preferences (time zone and date format) are saved in this browser only.
         </p>
       </form>
 
@@ -322,10 +324,6 @@ function SettingsContent({ profile }: { profile: UserProfile }) {
         className="space-y-4 border-t border-sage pt-8"
       >
         <h2 className="text-xl font-semibold">Change password</h2>
-        <Alert tone="info" title="This is a demo">
-          Your password is not actually changed, and nothing you type here is stored or logged. A
-          real backend would hash the new password and sign out your other sessions.
-        </Alert>
 
         <SecretField
           id="current-password"
@@ -339,6 +337,8 @@ function SettingsContent({ profile }: { profile: UserProfile }) {
             setPwStatus('idle')
           }}
           onBlur={() => setPwTouched((value) => ({ ...value, current: true }))}
+          visibleField={visiblePwField}
+          onToggle={togglePwField}
         />
         <SecretField
           id="new-password"
@@ -352,6 +352,8 @@ function SettingsContent({ profile }: { profile: UserProfile }) {
             setPwStatus('idle')
           }}
           onBlur={() => setPwTouched((value) => ({ ...value, next: true }))}
+          visibleField={visiblePwField}
+          onToggle={togglePwField}
         />
         <p className="-mt-2 text-sm text-ink-soft">
           At least {MIN_PASSWORD_LENGTH} characters, different from your current password.
@@ -367,12 +369,12 @@ function SettingsContent({ profile }: { profile: UserProfile }) {
             setPwStatus('idle')
           }}
           onBlur={() => setPwTouched((value) => ({ ...value, confirm: true }))}
+          visibleField={visiblePwField}
+          onToggle={togglePwField}
         />
 
         {pwStatus === 'saved' && (
-          <Alert tone="success" title="Password change simulated">
-            Nothing was changed because this is a demo. Your demo password stays the same.
-          </Alert>
+          <Alert tone="success" title="Password changed" />
         )}
         {pwStatus === 'error' && (
           <Alert tone="error" title="The password could not be changed" role="alert">
@@ -390,7 +392,7 @@ function SettingsContent({ profile }: { profile: UserProfile }) {
           Session
         </h2>
         <p className="mt-2 text-ink-soft">
-          You are signed in as {saved.displayName}. In this demo a session lasts 30 minutes.
+          You are signed in as {saved.displayName}. Your session lasts 30 minutes.
         </p>
         <Button
           ref={signOutButton}

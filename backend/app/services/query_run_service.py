@@ -6,7 +6,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, defer, joinedload
 
@@ -40,7 +40,13 @@ def update_run_from_state(db: Session, run: QueryRun, state: dict[str, Any]) -> 
     run.chart_spec = to_json(state.get("chart_spec"))
     run.no_chart_reason = state.get("no_chart_reason")
     run.columns = to_json(state.get("columns"))
-    run.rows = to_json(state.get("rows"))
+    # Never persist rows for sensitive queries; store only the count.
+    rows = state.get("rows")
+    run.row_count = len(rows) if rows is not None else None
+    if validation.get("sensitive_columns"):
+        run.rows = None
+    else:
+        run.rows = to_json(rows)
     run.execution_ms = state.get("execution_ms")
     run.error = to_json(state.get("error"))
     run.trail = to_json(state.get("trail") or [])
@@ -100,15 +106,11 @@ def list_runs(
 
     total = db.scalar(select(func.count()).select_from(QueryRun).where(*conditions)) or 0
     query = (
-        select(QueryRun, func.jsonb_array_length(QueryRun.rows))
+        select(QueryRun)
         .where(*conditions)
         .options(defer(QueryRun.rows), defer(QueryRun.saved_state), joinedload(QueryRun.user))
         .order_by(QueryRun.created_at.desc(), QueryRun.id.desc())
         .limit(limit)
         .offset(offset)
     )
-    runs = []
-    for run, row_count in db.execute(query).unique():
-        run.row_count = row_count  # type: ignore[attr-defined]
-        runs.append(run)
-    return runs, total
+    return list(db.scalars(query).unique()), total

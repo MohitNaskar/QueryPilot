@@ -192,6 +192,7 @@ export function LoginPage() {
         </Link>
       </p>
 
+      {demoAccounts.length > 0 && (
       <section aria-labelledby="demo-accounts" className="mt-10 border-t border-sage pt-6">
         <h2 id="demo-accounts" className="flex items-center gap-2 font-semibold">
           <span className="rounded border border-ink px-1.5 text-xs font-semibold tracking-wide">
@@ -200,9 +201,8 @@ export function LoginPage() {
           Demo accounts
         </h2>
         <p className="mt-2 text-sm text-ink-soft">
-          Sign-in is mocked in this build and nothing is sent to a server. Use a demo account below
-          and do not enter real credentials. Every demo account uses the password{' '}
-          <code>{demoAccounts[0]?.password}</code>.
+          Use a demo account to explore the app without signing up. Every demo account uses the
+          password <code>{demoAccounts[0]?.password}</code>.
         </p>
 
         <h3 className="mt-4 text-sm font-semibold">Sign in as</h3>
@@ -222,6 +222,7 @@ export function LoginPage() {
           ))}
         </ul>
       </section>
+      )}
     </div>
   )
 }

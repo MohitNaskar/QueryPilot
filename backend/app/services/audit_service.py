@@ -21,6 +21,7 @@ ACCOUNT_PASSWORD_CHANGED = "account.password_changed"
 QUERY_COMPLETED = "query.completed"
 QUERY_APPROVED = "query.approved"
 QUERY_REJECTED = "query.rejected"
+QUERY_CANCELLED = "query.cancelled"
 
 
 def write(
