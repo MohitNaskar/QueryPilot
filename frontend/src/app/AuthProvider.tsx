@@ -27,9 +27,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'visible') void refresh()
     }
     document.addEventListener('visibilitychange', onVisible)
+    const onExpired = () => void refresh()
+    window.addEventListener('auth:expired', onExpired)
     return () => {
       clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('auth:expired', onExpired)
     }
   }, [refresh])
 

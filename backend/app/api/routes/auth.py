@@ -27,6 +27,7 @@ from app.schemas.auth import (
     SignUpRequest,
     SignUpResponse,
     TokenRefreshResponse,
+    UpdateMeRequest,
 )
 from app.services import audit_service, user_service
 from app.services.user_service import ServiceError
@@ -119,6 +120,17 @@ def logout(user: User = Depends(get_current_user), db: Session = Depends(get_app
 
 @router.get("/me", response_model=AuthResponse)
 def me(user: User = Depends(get_current_user)) -> AuthResponse:
+    return AuthResponse(id=user.id, name=user.name, email=user.email, role=user.role, status=user.status)
+
+
+@router.patch("/me", response_model=AuthResponse)
+def update_me(
+    body: UpdateMeRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_app_session),
+) -> AuthResponse:
+    user.name = body.name
+    db.commit()
     return AuthResponse(id=user.id, name=user.name, email=user.email, role=user.role, status=user.status)
 
 

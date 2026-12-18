@@ -88,3 +88,9 @@ class SignUpResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     message: str
+
+
+class UpdateMeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name

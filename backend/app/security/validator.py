@@ -266,6 +266,17 @@ def _sensitive_columns(statement: exp.Expression, analysis: _Analysis) -> list[s
         if alias is not None and alias.this is not None:
             aliases[_fold(alias.this)].add(name)
 
+    # Output column aliases defined in any SELECT's expression list (e.g. COUNT(*) AS customers).
+    # A bare name used in ORDER BY/HAVING that matches an output alias refers to a computed
+    # expression, not a real table, so it must not trigger the whole-row reference check.
+    output_aliases: set[str] = set()
+    for select_node in statement.find_all(exp.Select):
+        for expr in select_node.expressions:
+            if isinstance(expr, exp.Alias):
+                alias_id = expr.args.get("alias")
+                if isinstance(alias_id, exp.Identifier):
+                    output_aliases.add(_fold(alias_id))
+
     hits: set[tuple[str, str]] = set()
 
     def add_whole_table(table: str) -> None:
@@ -282,8 +293,10 @@ def _sensitive_columns(statement: exp.Expression, analysis: _Analysis) -> list[s
         else:  # email
             name = _fold(column.this)
             # A bare table alias is a whole-row reference: SELECT c, row_to_json(c), to_jsonb(customers).
-            for table in aliases.get(name, ()):
-                add_whole_table(table)
+            # Skip output column aliases (e.g. COUNT(*) AS customers used in ORDER BY).
+            if name not in output_aliases:
+                for table in aliases.get(name, ()):
+                    add_whole_table(table)
             hits.update((table, name) for table in all_tables if (table, name) in SENSITIVE_COLUMNS)
 
     for star in statement.find_all(exp.Star):  # SELECT *

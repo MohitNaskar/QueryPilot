@@ -32,6 +32,8 @@ function validate(values: Values): Partial<Record<Field, string>> {
 
   if (values.password.length < MIN_PASSWORD_LENGTH) {
     errors.password = `Use at least ${MIN_PASSWORD_LENGTH} characters.`
+  } else if (!/[a-zA-Z]/.test(values.password) || !/[0-9]/.test(values.password)) {
+    errors.password = 'Must contain at least one letter and one digit.'
   }
   if (values.confirm !== values.password) errors.confirm = 'The two passwords do not match.'
 
@@ -52,6 +54,8 @@ export function SignUpPage() {
   const [values, setValues] = useState<Values>(EMPTY)
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({})
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const [visibleField, setVisibleField] = useState<string | null>(null)
+  const toggleField = (id: string) => setVisibleField((prev) => (prev === id ? null : id))
 
   if (user) return <Navigate to={homePath(user.role)} replace />
 
@@ -96,7 +100,6 @@ export function SignUpPage() {
         <ul className="mt-6 list-disc space-y-1 pl-6 text-ink-soft">
           <li>Signing in before then shows that your account is still pending.</li>
           <li>If the request is rejected, you will see the reason when you try to sign in.</li>
-          <li>This is a demo: nothing is sent to a real administrator.</li>
         </ul>
         <Link
           to="/login"
@@ -115,10 +118,6 @@ export function SignUpPage() {
         Ask an administrator for an account. You cannot sign in until they approve it, and they
         choose your role.
       </p>
-      <Alert tone="info" title="Demo only" className="mt-6">
-        Nothing is sent to a server. Do not use a real password.
-      </Alert>
-
       {status === 'error' && (
         <Alert tone="error" title="Your request could not be sent" role="alert" className="mt-4">
           Something went wrong. Your answers are still here, so you can try again.
@@ -154,9 +153,11 @@ export function SignUpPage() {
             autoComplete="new-password"
             value={values.password}
             error={shown('password')}
-            hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
+            hint={`At least ${MIN_PASSWORD_LENGTH} characters with a letter and a digit.`}
             onChange={set('password')}
             onBlur={blur('password')}
+            visibleField={visibleField}
+            onToggle={toggleField}
           />
           <SecretField
             id="signup-confirm"
@@ -166,6 +167,8 @@ export function SignUpPage() {
             error={shown('confirm')}
             onChange={set('confirm')}
             onBlur={blur('confirm')}
+            visibleField={visibleField}
+            onToggle={toggleField}
           />
           <TextAreaField
             id="signup-reason"

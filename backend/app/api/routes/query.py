@@ -17,7 +17,7 @@ from app.schemas.query import (
     ValidateResponse,
 )
 from app.security import validate
-from app.services import query_run_service, query_service
+from app.services import audit_service, query_run_service, query_service
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,40 @@ def get_run(run_id: str, user: User = Depends(asker), db: Session = Depends(get_
         raise HTTPException(status_code=403, detail="You do not have access to this query.")
     return run_to_response(run)
 
+
+
+@router.post("/{run_id}/cancel", response_model=QueryRunResponse)
+def cancel(
+    run_id: str,
+    user: User = Depends(asker),
+    db: Session = Depends(get_app_session),
+) -> QueryRunResponse:
+    """Cancel a running or awaiting-approval query. Only the owner may cancel their own query."""
+    run = query_run_service.get_run_by_run_id(db, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Query not found.")
+    if run.user_id != user.id:
+        raise HTTPException(status_code=403, detail="You do not have access to this query.")
+    if run.status not in ("running", "awaiting_approval"):
+        raise HTTPException(status_code=409, detail="Only running or awaiting_approval queries can be cancelled.")
+
+    if run.approval is not None and run.approval.status == "pending":
+        run.approval.status = "rejected"
+        run.approval.decided_by_id = user.id
+        run.approval.decided_at = query_run_service.now()
+        run.approval.rejection_reason = "Cancelled by requester"
+
+    run.status = "cancelled"
+    run.completed_at = query_run_service.now()
+    run.saved_state = None
+
+    audit_service.write(
+        db, user, audit_service.QUERY_CANCELLED,
+        meta={"run_id": run.run_id, "question": run.question},
+    )
+    db.commit()
+    run = query_run_service.get_run_by_run_id(db, run_id)
+    return run_to_response(run)
 
 
 @router.post("/validate", response_model=ValidateResponse)

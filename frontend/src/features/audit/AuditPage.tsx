@@ -51,14 +51,7 @@ export function AuditPage() {
             : 'Every query action, newest first. Open an entry to see what was checked and what ran.'
         }
       />
-      <p className="-mt-3 mb-4 text-sm text-ink-soft">
-        <span className="mr-1.5 rounded border border-ink px-1.5 text-xs font-semibold tracking-wide text-ink">
-          DEMO
-        </span>
-        Sample entries from the mock service. The log resets when the page reloads.
-      </p>
-
-      {isAdmin && (
+{isAdmin && (
         <SelectField
           id="audit-filter"
           label="Show"

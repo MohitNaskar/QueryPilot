@@ -219,26 +219,28 @@ def choose_chart(question: str, columns: list[dict], rows: list[dict]) -> tuple[
     """The chart for a result, decided from its shape (no model call). Returns (chart, reason_if_none)."""
     title = short_title(question)
     numeric = _numeric_kinds(columns)
-    first = columns[0] if columns else None
+    text_cols = [c for c in columns if c["kind"] == "text"]
 
     # Rule 1: a single value shown large.
     if len(rows) == 1 and len(numeric) == 1:
         value = numeric[0]
         spec = {"kind": "number", "title": title, "valueKey": value["key"], "valueLabel": value["label"], "unit": _unit(value)}
-        text_cols = [c for c in columns if c["kind"] == "text" and rows[0].get(c["key"]) is not None]
         if text_cols:
-            spec["caption"] = str(rows[0][text_cols[0]["key"]])
+            spec["caption"] = str(rows[0].get(text_cols[0]["key"]) or "")
         return spec, None
 
-    if len(rows) >= 2 and first and first["kind"] == "text" and len(columns) > 1 and columns[1]["kind"] in ("currency", "integer", "percent"):
-        second = columns[1]
-        labels = [str(r[first["key"]]) for r in rows if r[first["key"]] is not None]
+    # Rules 2 & 3: use the first text column as category and the last numeric column as value.
+    # Using the last numeric column picks the most derived metric (e.g. growth rather than revenue).
+    if len(rows) >= 2 and text_cols and numeric:
+        cat = text_cols[0]
+        value = numeric[-1]
+        labels = [str(r[cat["key"]]) for r in rows if r[cat["key"]] is not None]
         # Rule 2: a trend over time.
         if labels and all(DATE_LIKE.match(label) for label in labels):
             return (
                 {
-                    "kind": "line", "title": title, "xKey": first["key"], "xLabel": first["label"],
-                    "yKey": second["key"], "yLabel": second["label"], "unit": _unit(second),
+                    "kind": "line", "title": title, "xKey": cat["key"], "xLabel": cat["label"],
+                    "yKey": value["key"], "yLabel": value["label"], "unit": _unit(value),
                 },
                 None,
             )  # fmt: skip
@@ -246,8 +248,8 @@ def choose_chart(question: str, columns: list[dict], rows: list[dict]) -> tuple[
         if len(rows) <= MAX_BAR_CATEGORIES:
             return (
                 {
-                    "kind": "bar", "title": title, "categoryKey": first["key"], "categoryLabel": first["label"],
-                    "valueKey": second["key"], "valueLabel": second["label"], "unit": _unit(second),
+                    "kind": "bar", "title": title, "categoryKey": cat["key"], "categoryLabel": cat["label"],
+                    "valueKey": value["key"], "valueLabel": value["label"], "unit": _unit(value),
                 },
                 None,
             )  # fmt: skip

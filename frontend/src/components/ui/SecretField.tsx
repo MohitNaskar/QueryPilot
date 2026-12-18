@@ -11,9 +11,16 @@ interface SecretFieldProps {
   hint?: string
   onChange: (value: string) => void
   onBlur: () => void
+  /**
+   * Mutual-exclusion mode. When both are provided the field is visible only when
+   * visibleField === id. The eye button calls onToggle(id); the parent toggles the state.
+   * When absent the field manages its own visibility internally.
+   */
+  visibleField?: string | null
+  onToggle?: (id: string) => void
 }
 
-/** A secret input with its own show/hide control. Values stay in the parent's state. */
+/** A password input with a show/hide eye button. */
 export function SecretField({
   id,
   label,
@@ -23,8 +30,16 @@ export function SecretField({
   hint,
   onChange,
   onBlur,
+  visibleField,
+  onToggle,
 }: SecretFieldProps) {
-  const [visible, setVisible] = useState(false)
+  const [internalVisible, setInternalVisible] = useState(false)
+  const controlled = visibleField !== undefined && onToggle !== undefined
+  const visible = controlled ? visibleField === id : internalVisible
+  const handleToggle = controlled
+    ? () => onToggle(id)
+    : () => setInternalVisible((v) => !v)
+
   return (
     <TextField
       id={id}
@@ -39,9 +54,9 @@ export function SecretField({
       trailing={
         <button
           type="button"
-          aria-label={`Show ${label.toLowerCase()}`}
+          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
           aria-pressed={visible}
-          onClick={() => setVisible((current) => !current)}
+          onClick={handleToggle}
           className="inline-flex size-11 items-center justify-center rounded-md hover:bg-sage-tint"
         >
           {visible ? (
