@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from app.api.rate_limit import limiter
 from app.auth.tokens import hash_refresh_token
 from app.models.app import AuditLog, RefreshToken, User
-from tests.auth.conftest import PASSWORD, login
+from tests.conftest import PASSWORD, login
 
 SIGNUP = {
     "name": "New Person",

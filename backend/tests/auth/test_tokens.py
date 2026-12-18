@@ -8,7 +8,7 @@ from starlette.responses import Response
 from app.auth import tokens
 from app.core.config import settings
 from app.models.app import User
-from tests.auth.conftest import TEST_SECRET
+from tests.conftest import TEST_SECRET
 
 
 def a_user(**overrides) -> User:

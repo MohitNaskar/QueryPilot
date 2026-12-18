@@ -1,11 +1,84 @@
-from fastapi import APIRouter, Depends
+import logging
 
-from app.auth.dependencies import get_current_user
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlalchemy.orm import Session
+
+from app.api.presenters import run_to_response, run_to_summary
+from app.api.rate_limit import limiter
+from app.auth.dependencies import get_current_user, require_role
+from app.database.connection import get_app_session
 from app.models.app import User
-from app.schemas.query import CostEstimateSchema, ValidateRequest, ValidateResponse
+from app.schemas.query import (
+    AskRequest,
+    CostEstimateSchema,
+    HistoryResponse,
+    QueryRunResponse,
+    ValidateRequest,
+    ValidateResponse,
+)
 from app.security import validate
+from app.services import query_run_service, query_service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/query", tags=["query"])
+
+# Admins manage accounts and the audit log; they do not ask or view questions.
+asker = require_role("analyst", "reviewer")
+
+
+@router.post("/ask", response_model=QueryRunResponse)
+@limiter.limit("10/minute")
+def ask(
+    request: Request,
+    body: AskRequest,
+    response: Response,
+    user: User = Depends(asker),
+    db: Session = Depends(get_app_session),
+) -> QueryRunResponse:
+    """Ask a question in plain language.
+
+    Answers 200 with the finished run. If the agent needs longer than the wait limit, answers 202 with
+    the run as 'running'; it keeps going in the background and the client polls GET /query/{run_id}.
+    A run that needs a reviewer comes back finished as 'awaiting_approval'.
+    """
+    run = query_service.start_run(db, body.question, user.id)
+    future = query_service.submit_run(run.run_id, body.question, user.id)
+    try:
+        future.result(timeout=query_service.ASK_WAIT_SECONDS)
+    except TimeoutError:
+        response.status_code = 202
+    except Exception as error:  # the worker records its own failures; the run is read back below
+        logger.warning("Run %s ended with %s.", run.run_id, type(error).__name__)
+    db.expire_all()  # the worker saved the outcome in its own session
+    run = query_run_service.get_run_by_run_id(db, run.run_id)
+    return run_to_response(run)
+
+
+@router.get("/history", response_model=HistoryResponse)
+def history(
+    status: str | None = Query(default=None, max_length=30),
+    search: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(asker),
+    db: Session = Depends(get_app_session),
+) -> HistoryResponse:
+    """The signed-in user's own questions, newest first."""
+    runs, total = query_run_service.list_runs(db, user.id, status, search, limit, offset)
+    return HistoryResponse(items=[run_to_summary(r) for r in runs], total=total, limit=limit, offset=offset)
+
+
+@router.get("/{run_id}", response_model=QueryRunResponse)
+def get_run(run_id: str, user: User = Depends(asker), db: Session = Depends(get_app_session)) -> QueryRunResponse:
+    """One run: its owner can open it, and so can a reviewer."""
+    run = query_run_service.get_run_by_run_id(db, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Query not found.")
+    if run.user_id != user.id and user.role != "reviewer":
+        raise HTTPException(status_code=403, detail="You do not have access to this query.")
+    return run_to_response(run)
+
 
 
 @router.post("/validate", response_model=ValidateResponse)

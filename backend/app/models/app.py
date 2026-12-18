@@ -1,4 +1,5 @@
-"""SQLAlchemy models for the application database (querypilot): accounts, sessions and the audit log.
+"""SQLAlchemy models for the application database (querypilot): accounts, sessions, the audit log and
+the persisted query runs.
 
 Passwords are stored only as Argon2id hashes. Refresh tokens are stored only as SHA-256 digests.
 """
@@ -6,16 +7,24 @@ Passwords are stored only as Argon2id hashes. Refresh tokens are stored only as 
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, Text, func, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, Text, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import AppBase
 
 ROLES = ("analyst", "reviewer", "admin")
 STATUSES = ("pending", "active", "rejected", "deactivated")
+RUN_STATUSES = (
+    "running", "success", "retried", "awaiting_approval", "rejected", "blocked", "failed", "timed_out", "no_rows", "cancelled",
+)  # fmt: skip
+APPROVAL_STATUSES = ("pending", "approved", "rejected")
 
 Timestamp = DateTime(timezone=True)
+# A Python None must be stored as SQL NULL, not as the JSON value null (SQLAlchemy's default for JSON).
+NullableJSONB = JSONB(none_as_null=True)
 
 
 def one_of(column: str, values: tuple[str, ...], name: str) -> CheckConstraint:
@@ -87,3 +96,92 @@ class AuditLog(AppBase):
     target_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     target_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Action-specific data. Null for account actions. For query actions:
+    # {question, status, sql, row_count, duration_ms, run_id}. Never result rows.
+    meta: Mapped[dict[str, Any] | None] = mapped_column(NullableJSONB, nullable=True)
+
+
+class QueryRun(AppBase):
+    """One question asked of the agent, and its outcome."""
+
+    __tablename__ = "query_runs"
+    __table_args__ = (
+        one_of("status", RUN_STATUSES, "status_valid"),
+        Index("ix_query_runs_user_id", "user_id"),
+        Index("ix_query_runs_status", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=False), primary_key=True)
+    run_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)  # UUID, AgentState.run_id
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    finding: Mapped[str | None] = mapped_column(Text, nullable=True)
+    chart_spec: Mapped[dict[str, Any] | None] = mapped_column(NullableJSONB, nullable=True)
+    no_chart_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    columns: Mapped[list[Any] | None] = mapped_column(NullableJSONB, nullable=True)
+    # Up to 1,000 analytics rows. A query that reads sensitive columns only runs after a reviewer
+    # approved it, and then its rows are stored here so the requester can open the answer.
+    rows: Mapped[list[Any] | None] = mapped_column(NullableJSONB, nullable=True)
+    execution_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error: Mapped[dict[str, Any] | None] = mapped_column(NullableJSONB, nullable=True)
+    trail: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    sensitive_columns: Mapped[list[Any] | None] = mapped_column(NullableJSONB, nullable=True)  # ["table.column", ...]
+    cost_estimate: Mapped[dict[str, Any] | None] = mapped_column(NullableJSONB, nullable=True)
+    # The full agent state while status = 'awaiting_approval'. Cleared as soon as the run finishes.
+    saved_state: Mapped[dict[str, Any] | None] = mapped_column(NullableJSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, nullable=False, server_default=func.now())
+    completed_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    attempts: Mapped[list[QueryAttempt]] = relationship(
+        back_populates="query_run", order_by="QueryAttempt.attempt_number", cascade="all, delete-orphan", passive_deletes=True
+    )
+    approval: Mapped[QueryApproval | None] = relationship(back_populates="query_run", uselist=False)
+
+
+Index("ix_query_runs_created_at", QueryRun.created_at.desc())
+
+
+class QueryAttempt(AppBase):
+    __tablename__ = "query_attempts"
+    # The pair is unique so attempts can be upserted; it also serves lookups by query_run_id.
+    __table_args__ = (UniqueConstraint("query_run_id", "attempt_number", name="uq_query_attempts_query_run_id_attempt_number"),)
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=False), primary_key=True)
+    query_run_id: Mapped[int] = mapped_column(ForeignKey("query_runs.id", ondelete="CASCADE"), nullable=False)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    sql: Mapped[str] = mapped_column(Text, nullable=False)  # raw model output
+    rewritten_sql: Mapped[str | None] = mapped_column(Text, nullable=True)  # the validator's output
+    validation_errors: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    execution_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, nullable=False, server_default=func.now())
+
+    query_run: Mapped[QueryRun] = relationship(back_populates="attempts")
+
+
+class QueryApproval(AppBase):
+    """A reviewer's decision on a query that needed approval."""
+
+    __tablename__ = "query_approvals"
+    __table_args__ = (
+        one_of("status", APPROVAL_STATUSES, "status_valid"),
+        Index("ix_query_approvals_status", "status"),
+        Index("ix_query_approvals_requested_by_id", "requested_by_id"),
+        Index("ix_query_approvals_decided_by_id", "decided_by_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=False), primary_key=True)
+    query_run_id: Mapped[int] = mapped_column(ForeignKey("query_runs.id"), nullable=False, unique=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)  # why approval is needed
+    estimate: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)  # rows_scanned, plan_cost, estimated_seconds
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'pending'"))
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, nullable=False, server_default=func.now())
+
+    query_run: Mapped[QueryRun] = relationship(back_populates="approval")
+    requested_by: Mapped[User] = relationship(foreign_keys=[requested_by_id])
+    decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])

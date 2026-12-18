@@ -5,7 +5,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 from app.api.rate_limit import limiter
-from app.api.routes import admin, auth, query
+from app.api.routes import admin, approvals, audit, auth, query
 from app.core.config import settings
 from app.services.user_service import ServiceError
 
@@ -60,6 +60,8 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(admin.router)
     app.include_router(query.router)
+    app.include_router(approvals.router)
+    app.include_router(audit.router)
 
     return app
 

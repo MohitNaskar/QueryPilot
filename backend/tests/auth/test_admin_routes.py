@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app.models.app import AuditLog, RefreshToken, User
 from app.services import user_service
 from app.services.user_service import ServiceError
-from tests.auth.conftest import login
+from tests.conftest import login
 
 # (method, path, body) for every admin endpoint. 999 does not need to exist: access is checked first.
 ENDPOINTS = [
