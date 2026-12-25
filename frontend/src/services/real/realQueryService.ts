@@ -165,7 +165,7 @@ export const realQueryService: QueryService = {
     'Who are our top 5 customers by lifetime spend, with their email addresses?',
   ] as const,
 
-  async submitQuestion(question: string, { runId, signal }: SubmitOptions, onUpdate: (r: QueryRun) => void): Promise<QueryRun> {
+  async submitQuestion(question: string, { signal }: SubmitOptions, onUpdate: (r: QueryRun) => void): Promise<QueryRun> {
     // runId is generated client-side but the backend assigns its own run_id; we use the
     // backend's id from the first response onwards.
     const res = await fetch(`${(import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000'}/query/ask`, {
