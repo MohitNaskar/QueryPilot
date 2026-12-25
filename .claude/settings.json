@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest tests/security/ -x -q)",
+      "Bash(npx tsc *)",
+      "Bash(python -m alembic -c app_alembic.ini upgrade head)",
+      "Bash(xargs cat)",
+      "Bash(timeout 8 uvicorn app.main:app --port 8000)",
+      "Bash(python -m app.auth.seed)",
+      "Bash(find /Users/I578070/.claude/projects/-Users-I578070-Desktop-QueryPilot/memory -name \"*.md\" | sort)",
+      "Read(//Users/I578070/.claude/projects/-Users-I578070-Desktop-QueryPilot/memory/**)",
+      "Bash(python3)"
+    ]
+  }
+}

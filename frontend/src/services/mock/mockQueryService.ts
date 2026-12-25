@@ -330,6 +330,15 @@ export const mockQueryService: QueryService = {
     return stored && canSee(user, stored.run) ? stored.run : null
   },
 
+  async cancelRun(id) {
+    await wait(LATENCY_MS)
+    const stored = store.get(id)
+    if (!stored) throw new ServiceError('Query not found.')
+    const cancelled = { ...stored.run, status: 'cancelled' as const }
+    store.set(id, { ...stored, run: cancelled })
+    return cancelled
+  },
+
   async listHistory(filter: HistoryFilter = {}) {
     const user = await requireUser()
     await wait(LATENCY_MS)

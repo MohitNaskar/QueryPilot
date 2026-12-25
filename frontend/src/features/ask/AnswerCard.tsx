@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { RotateCcw, X } from 'lucide-react'
 import { usePreferences } from '../../app/usePreferences'
 import { Alert } from '../../components/ui/Alert'
@@ -29,7 +29,7 @@ function SectionHeading({ children }: { children: string }) {
   )
 }
 
-function StateBanner({ run, onRetry }: { run: QueryRun; onRetry?: (question: string) => void }) {
+function StateBanner({ run, onRetry, onCancel, cancelling }: { run: QueryRun; onRetry?: (question: string) => void; onCancel?: () => void; cancelling?: boolean }) {
   const { approval } = run
   switch (run.status) {
     case 'awaiting_approval':
@@ -43,6 +43,18 @@ function StateBanner({ run, onRetry }: { run: QueryRun; onRetry?: (question: str
               {approval.estimate.estimatedSeconds} s. A reviewer must approve it first. It has not
               run.
             </p>
+          )}
+          {onCancel && (
+            <Button
+              variant="secondary"
+              className="mt-3"
+              loading={cancelling}
+              disabled={cancelling}
+              icon={<X aria-hidden="true" className="size-4" />}
+              onClick={onCancel}
+            >
+              {cancelling ? 'Discarding…' : 'Discard query'}
+            </Button>
           )}
         </Alert>
       )
@@ -104,10 +116,16 @@ function StateBanner({ run, onRetry }: { run: QueryRun; onRetry?: (question: str
 
 export function AnswerCard({ run, onCancel, onRetry }: AnswerCardProps) {
   const { formatDateTime } = usePreferences()
+  const [cancelling, setCancelling] = useState(false)
   const running = run.status === 'running'
   const runningStep = run.trail.find((s) => s.state === 'running')
   const hasRows = run.columns && run.rows && run.rows.length > 0
   const sqlOpen = ['retried', 'blocked', 'failed', 'timed_out'].includes(run.status)
+
+  function handleCancel() {
+    setCancelling(true)
+    onCancel?.(run.id)
+  }
 
   return (
     <article aria-labelledby={`q-${run.id}`} className="space-y-5 py-6">
@@ -125,12 +143,14 @@ export function AnswerCard({ run, onCancel, onRetry }: AnswerCardProps) {
 
       {running && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-ink-soft bg-raised p-3">
-          <p role="status">{runningStep?.summary ?? 'Working…'}</p>
+          <p role="status">{cancelling ? 'Cancelling…' : (runningStep?.summary ?? 'Working…')}</p>
           {onCancel && (
             <Button
               variant="secondary"
+              loading={cancelling}
+              disabled={cancelling}
               icon={<X aria-hidden="true" className="size-4" />}
-              onClick={() => onCancel(run.id)}
+              onClick={handleCancel}
             >
               Cancel
               <span className="sr-only"> this question</span>
@@ -139,7 +159,7 @@ export function AnswerCard({ run, onCancel, onRetry }: AnswerCardProps) {
         </div>
       )}
 
-      <StateBanner run={run} onRetry={onRetry} />
+      <StateBanner run={run} onRetry={onRetry} onCancel={onCancel ? handleCancel : undefined} cancelling={cancelling} />
 
       {run.demoNote && (
         <p className="text-sm text-ink-soft">

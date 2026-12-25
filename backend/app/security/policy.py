@@ -84,7 +84,7 @@ TABLE_ROW_ESTIMATES: dict[str, int] = {
 DEFAULT_TABLE_ROWS: int = 1_000  # for a table missing from the estimates above
 MAX_ESTIMATED_ROWS: int = 10**12  # cap, so a Cartesian product cannot overflow a number type
 
-# Thresholds that set the needs_approval flag.
+# Thresholds for cost warnings (do not trigger approval, just surface a warning to the analyst).
 APPROVAL_ROW_SCAN_THRESHOLD: int = 500_000
 MAX_JOINS_BEFORE_APPROVAL: int = 4
 

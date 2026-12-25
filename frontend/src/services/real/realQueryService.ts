@@ -141,8 +141,12 @@ function mapAudit(r: AuditRaw): AuditEntry {
 
 const TERMINAL = new Set(['success', 'retried', 'awaiting_approval', 'rejected', 'blocked', 'failed', 'timed_out', 'no_rows', 'cancelled'])
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal?.aborted) { resolve(); return }
+    const id = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => { clearTimeout(id); resolve() }, { once: true })
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -188,7 +192,7 @@ export const realQueryService: QueryService = {
     try {
       let current = run
       while (!signal?.aborted && !TERMINAL.has(current.status)) {
-        await sleep(2_000)
+        await sleep(2_000, signal)
         if (signal?.aborted) break
         const polled = await api.get<RunRaw>(`/query/${run.id}`).catch(() => null)
         if (polled) {
@@ -205,6 +209,11 @@ export const realQueryService: QueryService = {
   async getRun(id: string): Promise<QueryRun | null> {
     const raw = await api.getOrNull<RunRaw>(`/query/${id}`)
     return raw ? mapRun(raw) : null
+  },
+
+  async cancelRun(id: string): Promise<QueryRun> {
+    const raw = await api.post<RunRaw>(`/query/${id}/cancel`)
+    return mapRun(raw)
   },
 
   async listHistory(filter?: HistoryFilter): Promise<RunSummary[]> {

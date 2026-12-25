@@ -43,7 +43,7 @@ def ask(
     A run that needs a reviewer comes back finished as 'awaiting_approval'.
     """
     run = query_service.start_run(db, body.question, user.id)
-    future = query_service.submit_run(run.run_id, body.question, user.id)
+    future = query_service.submit_run(run.run_id, body.question, user.id, user.role)
     try:
         future.result(timeout=query_service.ASK_WAIT_SECONDS)
     except TimeoutError:

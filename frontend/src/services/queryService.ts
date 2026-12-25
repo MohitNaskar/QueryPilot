@@ -34,6 +34,8 @@ export interface QueryService {
     onUpdate: (run: QueryRun) => void,
   ): Promise<QueryRun>
   getRun(id: string): Promise<QueryRun | null>
+  /** Cancel a running or awaiting-approval query. No-op if already terminal. */
+  cancelRun(id: string): Promise<QueryRun>
   listHistory(filter?: HistoryFilter): Promise<RunSummary[]>
   getSchema(): Promise<SchemaMetadata>
   listAudit(): Promise<AuditEntry[]>

@@ -38,11 +38,17 @@ def after_generate(state: AgentState) -> str:
 def after_validate(state: AgentState) -> str:
     # Resuming after a reviewer approved this query: it was validated before it was parked.
     if state.get("skip_to_execution") and state.get("approval_granted"):
+        # Even on approved-resume, honour a cancellation that arrived while we were waiting.
+        if state.get("cancel_check") and state["cancel_check"]():
+            return "end"
         return "execute"
     result = state["validation_result"] or {}
-    if result.get("valid") and result.get("needs_approval") and not state.get("approval_granted"):
+    if result.get("valid") and result.get("needs_approval") and not state.get("approval_granted") and state.get("user_role") != "reviewer":
         return "awaiting_approval"
     if result.get("valid"):
+        # Check for cancellation right before the SQL runs: this is the last safe exit point.
+        if state.get("cancel_check") and state["cancel_check"]():
+            return "end"
         return "execute"
     # retry_count is the number of attempts made, so this allows max_retries retries after the first try.
     if state["retry_count"] <= state["max_retries"]:
@@ -107,6 +113,7 @@ def create_agent(
             "retry": "generate",
             "blocked": "blocked",
             "failed": "failed",
+            "end": END,
         },
     )
     graph.add_conditional_edges(

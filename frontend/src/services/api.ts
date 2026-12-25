@@ -46,7 +46,8 @@ function maybeExpired(err: unknown): void {
 export const api = {
   async get<T>(path: string): Promise<T> {
     const res = await req('GET', path)
-    return json<T>(res)
+    const result = await json<T>(res).catch((err) => { maybeExpired(err); throw err })
+    return result
   },
 
   async getOrNull<T>(path: string): Promise<T | null> {
@@ -59,6 +60,13 @@ export const api = {
     const res = await req('POST', path, body)
     const result = await json<T>(res).catch((err) => { maybeExpired(err); throw err })
     return result
+  },
+
+  /** POST that returns null on 401/403 instead of throwing. Used for silent token refresh. */
+  async postOrNull<T>(path: string, body?: unknown): Promise<T | null> {
+    const res = await req('POST', path, body)
+    if (res.status === 401 || res.status === 403) return null
+    return json<T>(res)
   },
 
   async patch<T>(path: string, body?: unknown): Promise<T> {

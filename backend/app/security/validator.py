@@ -59,7 +59,7 @@ class ValidationResult:
     errors: list[str] = field(default_factory=list)  # rejection reasons; empty when valid
     warnings: list[str] = field(default_factory=list)  # non-blocking notes
     sensitive_columns: list[str] = field(default_factory=list)  # e.g. ["customers.email"]
-    needs_approval: bool = False  # sensitive columns, or a high estimated cost
+    needs_approval: bool = False  # True only when the query reads sensitive columns
     cost_estimate: CostEstimate | None = None
 
 
@@ -417,12 +417,10 @@ def _validate(sql: str) -> ValidationResult:
     estimate = estimate_cost(statement, referenced_tables)
     result.cost_estimate = estimate
     if estimate.rows_scanned >= APPROVAL_ROW_SCAN_THRESHOLD:
-        result.needs_approval = True
         result.warnings.append("Query may scan a large number of rows.")
     join_count = count_joins(statement)
     if join_count > MAX_JOINS_BEFORE_APPROVAL:
-        result.needs_approval = True
-        result.warnings.append(f"Query has {join_count} joins — a reviewer will need to approve it.")
+        result.warnings.append(f"Query has {join_count} joins — this may be slow.")
 
     # Step 13: row limit, then serialise (without comments) and check what will actually run.
     statement, error = _enforce_limit(statement, result.warnings)

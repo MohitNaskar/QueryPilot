@@ -34,20 +34,78 @@ export function AskProvider({ children }: { children: ReactNode }) {
     (question: string, scenario?: ScenarioId) => {
       const trimmed = question.trim()
       if (!trimmed) return
-      const runId = crypto.randomUUID()
+      const clientRunId = crypto.randomUUID()
       const controller = new AbortController()
-      controllers.current.set(runId, controller)
+      controllers.current.set(clientRunId, controller)
+
+      // Show a card instantly so the user knows their click registered.
+      statuses.current.set(clientRunId, 'running')
+      setRuns((prev) => [
+        ...prev,
+        {
+          id: clientRunId,
+          question: trimmed,
+          askedById: '',
+          askedByName: '',
+          createdAt: new Date().toISOString(),
+          status: 'running',
+          attempts: [],
+          trail: [],
+        },
+      ])
+
+      let serverRunId: string | null = null
+
       queryService
-        .submitQuestion(trimmed, { runId, signal: controller.signal, scenario }, (run) =>
-          upsert(run, true),
-        )
-        .catch(() => setAnnouncement('The question could not be sent. Try again.'))
-        .finally(() => controllers.current.delete(runId))
+        .submitQuestion(trimmed, { runId: clientRunId, signal: controller.signal, scenario }, (run) => {
+          if (serverRunId === null) {
+            // First real update: swap the optimistic card out for the real one atomically.
+            serverRunId = run.id
+            controllers.current.set(run.id, controller)
+            controllers.current.delete(clientRunId)
+            statuses.current.delete(clientRunId)
+            statuses.current.set(run.id, run.status)
+            setRuns((prev) => {
+              const without = prev.filter((r) => r.id !== clientRunId)
+              const idx = without.findIndex((r) => r.id === run.id)
+              if (idx !== -1) {
+                const next = [...without]
+                next[idx] = run
+                return next
+              }
+              return [...without, run]
+            })
+          } else {
+            upsert(run, true)
+          }
+        })
+        .catch((err: unknown) => {
+          // AbortError means the user deliberately cancelled — not an error worth announcing.
+          if (err instanceof DOMException && err.name === 'AbortError') return
+          setRuns((prev) => prev.filter((r) => r.id !== clientRunId))
+          statuses.current.delete(clientRunId)
+          setAnnouncement('The question could not be sent. Try again.')
+        })
+        .finally(() => {
+          controllers.current.delete(clientRunId)
+          if (serverRunId) controllers.current.delete(serverRunId)
+        })
     },
     [upsert],
   )
 
-  const cancel = useCallback((runId: string) => controllers.current.get(runId)?.abort(), [])
+  const cancel = useCallback((runId: string) => {
+    controllers.current.get(runId)?.abort()
+    queryService.cancelRun(runId)
+      .then((run) => upsert(run, false))
+      .catch(() => {
+        // Cancel failed — the run may have already finished before we got here.
+        // Fetch the actual final status so the UI doesn't stay stuck on "Cancelling…".
+        queryService.getRun(runId)
+          .then((run) => { if (run) upsert(run, false) })
+          .catch(() => {})
+      })
+  }, [upsert])
 
   const clear = useCallback(() => {
     controllers.current.forEach((controller) => controller.abort())
