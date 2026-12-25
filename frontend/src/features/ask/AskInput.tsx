@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button'
 
 const MAX_LENGTH = 500
 
-export function AskInput({ onSubmit }: { onSubmit: (question: string) => void }) {
+export function AskInput({ onSubmit, isSubmitting = false }: { onSubmit: (question: string) => void; isSubmitting?: boolean }) {
   const [value, setValue] = useState('')
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -49,16 +49,17 @@ export function AskInput({ onSubmit }: { onSubmit: (question: string) => void })
           maxLength={MAX_LENGTH}
           placeholder="Ask a question about your data…"
           aria-describedby="ask-input-hint"
+          disabled={isSubmitting}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={handleKeyDown}
-          className="block min-h-11 flex-1 resize-none rounded-md border-2 border-ink-soft bg-raised px-3 py-2 text-base"
+          className="block min-h-11 flex-1 resize-none rounded-md border-2 border-ink-soft bg-raised px-3 py-2 text-base disabled:opacity-50"
         />
         <Button
           type="submit"
-          disabled={!value.trim()}
+          disabled={!value.trim() || isSubmitting}
           icon={<SendHorizontal aria-hidden="true" className="size-5" />}
         >
-          Ask
+          {isSubmitting ? 'Working…' : 'Ask'}
         </Button>
       </div>
       <p id="ask-input-hint" className="mt-1 hidden text-sm text-ink-soft sm:block">

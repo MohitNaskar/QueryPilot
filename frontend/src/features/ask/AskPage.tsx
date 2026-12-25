@@ -15,6 +15,7 @@ const DESKTOP = '(min-width: 1024px)'
 export function AskPage() {
   usePageTitle('Ask')
   const { runs, submit, cancel, announcement } = useAsk()
+  const isSubmitting = runs.some((r) => r.status === 'running')
   const desktop = useMediaQuery(DESKTOP)
   const [schemaCollapsed, setSchemaCollapsed] = useState(false)
   const [drawer, setDrawer] = useState<'recent' | 'schema' | null>(null)
@@ -98,7 +99,7 @@ export function AskPage() {
         </div>
 
         <div className="sticky bottom-[var(--dock-h,0px)] z-20 border-t border-sage bg-ivory px-4 pb-3 pt-3 lg:px-8">
-          <AskInput onSubmit={(q) => submit(q)} />
+          <AskInput onSubmit={(q) => submit(q)} isSubmitting={isSubmitting} />
         </div>
       </div>
 

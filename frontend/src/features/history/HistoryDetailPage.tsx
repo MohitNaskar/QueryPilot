@@ -9,11 +9,21 @@ import { usePageTitle } from '../../hooks/usePageTitle'
 import { queryService } from '../../services'
 import { AnswerCard } from '../ask/AnswerCard'
 
+const CANCELLABLE = new Set(['running', 'awaiting_approval'])
+
 export function HistoryDetailPage() {
   usePageTitle('Past answer')
   const { runId = '' } = useParams()
   const load = useCallback(() => queryService.getRun(runId), [runId])
   const { state, reload } = useAsyncData(load)
+
+  const handleCancel = useCallback(
+    async (id: string) => {
+      await queryService.cancelRun(id)
+      reload()
+    },
+    [reload],
+  )
 
   return (
     <Page narrow>
@@ -42,7 +52,12 @@ export function HistoryDetailPage() {
           It may not exist, or it belongs to another user.
         </Alert>
       )}
-      {state.status === 'ready' && state.data && <AnswerCard run={state.data} />}
+      {state.status === 'ready' && state.data && (
+        <AnswerCard
+          run={state.data}
+          onCancel={CANCELLABLE.has(state.data.status) ? handleCancel : undefined}
+        />
+      )}
     </Page>
   )
 }

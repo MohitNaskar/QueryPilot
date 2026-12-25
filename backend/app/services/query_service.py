@@ -87,18 +87,21 @@ def get_agent():
         return _agent
 
 
-def run_agent(question: str, run_id: str, user_id: int) -> AgentState:
+def run_agent(question: str, run_id: str, user_id: int, user_role: str, cancel_check: Any = None) -> AgentState:
     """Run the agent synchronously and return the final state (nothing is saved)."""
     question = question.strip()
     if not question:
         raise ValueError("The question is empty.")
     if len(question) > MAX_QUESTION_LENGTH:
         raise ValueError(f"The question is too long (at most {MAX_QUESTION_LENGTH} characters).")
-    return get_agent().invoke(initial_state(question, run_id, user_id, MAX_RETRIES))
+    state = initial_state(question, run_id, user_id, user_role, MAX_RETRIES)
+    if cancel_check is not None:
+        state["cancel_check"] = cancel_check
+    return get_agent().invoke(state)
 
 
-def failed_state(question: str, run_id: str, user_id: int, title: str, message: str) -> AgentState:
-    state = initial_state(question, run_id, user_id, MAX_RETRIES)
+def failed_state(question: str, run_id: str, user_id: int, user_role: str, title: str, message: str) -> AgentState:
+    state = initial_state(question, run_id, user_id, user_role, MAX_RETRIES)
     state["status"] = "failed"
     state["error"] = {"title": title, "message": message}
     return state
@@ -107,6 +110,11 @@ def failed_state(question: str, run_id: str, user_id: int, title: str, message: 
 def finish_run(db: Session, run: QueryRun, state: AgentState) -> QueryRun:
     """Save the outcome of a run: the run row, its attempts and, once it is finished, an audit entry.
     Commits. A run that is waiting for approval is parked here too."""
+    # Re-read from the database: the user may have cancelled while the agent was running.
+    # If so, discard the agent result — the cancellation wins.
+    db.refresh(run)
+    if run.status == "cancelled":
+        return run
     update_run_from_state(db, run, state)
     save_attempts(db, run, state.get("attempts", []))
     if state["status"] == "awaiting_approval":
@@ -138,38 +146,51 @@ def start_run(db: Session, question: str, user_id: int) -> QueryRun:
     return run
 
 
-def execute_run(db: Session, run: QueryRun, question: str, user_id: int) -> AgentState:
+def _make_cancel_check(run_id: str) -> Any:
+    """Return a callable that opens its own DB session and returns True if the run was cancelled.
+
+    Uses a fresh session so it never reads stale data from the background thread's long-lived session.
+    This function is injected into the agent state and called between graph nodes.
+    """
+    def is_cancelled() -> bool:
+        with get_app_sessionmaker()() as check_db:
+            r = get_run_by_run_id(check_db, run_id)
+            return r is not None and r.status == "cancelled"
+    return is_cancelled
+
+
+def execute_run(db: Session, run: QueryRun, question: str, user_id: int, user_role: str) -> AgentState:
     """Run the agent for an existing run and save the outcome."""
     try:
-        state = run_agent(question, run.run_id, user_id)
+        state = run_agent(question, run.run_id, user_id, user_role, cancel_check=_make_cancel_check(run.run_id))
     except Exception as error:  # a crash is a failed run; the error text is never passed on
         logger.warning("Agent run %s crashed (%s).", run.run_id, type(error).__name__)
-        state = failed_state(question, run.run_id, user_id, "Unexpected error", "Something went wrong while answering. Try again.")
+        state = failed_state(question, run.run_id, user_id, user_role, "Unexpected error", "Something went wrong while answering. Try again.")
     finish_run(db, run, state)
     return state
 
 
-def run_query(db: Session, question: str, user_id: int) -> tuple[QueryRun, AgentState]:
+def run_query(db: Session, question: str, user_id: int, user_role: str) -> tuple[QueryRun, AgentState]:
     """Ask a question and wait for the answer. Returns the saved run and the final agent state."""
     run = start_run(db, question, user_id)
-    state = execute_run(db, run, question, user_id)
+    state = execute_run(db, run, question, user_id, user_role)
     return run, state
 
 
-def _background(run_id: str, question: str, user_id: int) -> None:
+def _background(run_id: str, question: str, user_id: int, user_role: str) -> None:
     """Run and save a query on a worker thread, with a session of its own."""
     with get_app_sessionmaker()() as db:
         try:
             run = get_run_by_run_id(db, run_id)
-            execute_run(db, run, question, user_id)
+            execute_run(db, run, question, user_id, user_role)
         except Exception as error:
             logger.warning("Saving run %s failed (%s).", run_id, type(error).__name__)
             db.rollback()
             run = get_run_by_run_id(db, run_id)
             if run is not None and run.status == "running":
-                finish_run(db, run, failed_state(question, run_id, user_id, "Unexpected error", "The answer could not be saved."))
+                finish_run(db, run, failed_state(question, run_id, user_id, user_role, "Unexpected error", "The answer could not be saved."))
 
 
-def submit_run(run_id: str, question: str, user_id: int) -> Future:
+def submit_run(run_id: str, question: str, user_id: int, user_role: str) -> Future:
     """Start a run on a worker thread. The caller waits on the future for as long as it can afford to."""
-    return _executor.submit(_background, run_id, question, user_id)
+    return _executor.submit(_background, run_id, question, user_id, user_role)

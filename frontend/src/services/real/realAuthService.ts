@@ -22,8 +22,15 @@ function mapUser(raw: AuthRaw): AuthUser {
 export const realAuthService: AuthService = {
   async getSession(): Promise<AuthUser | null> {
     const raw = await api.getOrNull<AuthRaw>('/auth/me')
-    if (!raw || raw.status !== 'active') return null
-    return mapUser(raw)
+    if (raw) {
+      if (raw.status !== 'active') return null
+      return mapUser(raw)
+    }
+    // Access token missing or expired — try silent renewal with the refresh cookie.
+    // The refresh cookie is scoped to /auth/refresh so it was not sent with /auth/me above.
+    const refreshed = await api.postOrNull<AuthRaw>('/auth/refresh')
+    if (!refreshed || refreshed.status !== 'active') return null
+    return mapUser(refreshed)
   },
 
   async signIn({ email, password }): Promise<AuthUser> {

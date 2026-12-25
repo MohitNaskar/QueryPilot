@@ -24,6 +24,7 @@ class AgentState(TypedDict):
     question: str
     run_id: str
     user_id: int
+    user_role: str  # "analyst" | "reviewer" — reviewers bypass the approval gate
     max_retries: int  # default 2
 
     # Built once
@@ -56,13 +57,18 @@ class AgentState(TypedDict):
     approval_granted: bool  # the approval endpoint sets this before resuming
     skip_to_execution: bool  # with approval_granted: do not regenerate or re-validate, just run it
 
+    # Injected by the backend before invoking the graph; never modified by nodes.
+    # cancel_check() returns True if the user cancelled the run mid-flight.
+    cancel_check: Any  # Callable[[], bool] | None
 
-def initial_state(question: str, run_id: str, user_id: int, max_retries: int = 2) -> AgentState:
+
+def initial_state(question: str, run_id: str, user_id: int, user_role: str, max_retries: int = 2) -> AgentState:
     """A fresh state for one run."""
     return {
         "question": question,
         "run_id": run_id,
         "user_id": user_id,
+        "user_role": user_role,
         "max_retries": max_retries,
         "schema_context": None,
         "attempts": [],
@@ -79,4 +85,5 @@ def initial_state(question: str, run_id: str, user_id: int, max_retries: int = 2
         "error": None,
         "approval_granted": False,
         "skip_to_execution": False,
+        "cancel_check": None,
     }
