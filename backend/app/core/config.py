@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     postgres_user: str = "querypilot_admin"
     postgres_password: SecretStr = Field(default=SecretStr(""))
 
+    # Optional full URLs for analytics connections. When set (production / Neon), they override
+    # the host/port/user/password fields below. Use the direct (non-pooled) connection string.
+    analytics_owner_database_url: SecretStr = Field(default=SecretStr(""))
+    analytics_reader_database_url: SecretStr = Field(default=SecretStr(""))
+
     analytics_db_name: str = "shop_analytics"
     app_db_name: str = "querypilot"
 
@@ -78,10 +83,16 @@ class Settings(BaseSettings):
 
     @property
     def analytics_owner_url(self) -> URL:
+        explicit = self.analytics_owner_database_url.get_secret_value()
+        if explicit:
+            return make_url(explicit)
         return self._url(self.analytics_owner_user, self.analytics_owner_password, self.analytics_db_name)
 
     @property
     def analytics_reader_url(self) -> URL:
+        explicit = self.analytics_reader_database_url.get_secret_value()
+        if explicit:
+            return make_url(explicit)
         return self._url(self.analytics_reader_user, self.analytics_reader_password, self.analytics_db_name)
 
     @property
