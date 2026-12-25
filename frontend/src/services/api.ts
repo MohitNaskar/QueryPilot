@@ -3,13 +3,16 @@
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000'
 
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public detail: string,
-    public body: Record<string, unknown> = {},
-  ) {
+  status: number
+  detail: string
+  body: Record<string, unknown>
+
+  constructor(status: number, detail: string, body: Record<string, unknown> = {}) {
     super(detail)
     this.name = 'ApiError'
+    this.status = status
+    this.detail = detail
+    this.body = body
   }
 }
 
