@@ -22,7 +22,9 @@ The frontend is never a security boundary. The backend phase must add real authe
 
 ### Demo accounts
 
-Every demo account uses the password `demo-password`.
+To test the live app at https://query-pilot-one.vercel.app, contact the admin at mohitnaskar02@gmail.com to request access or use a pre-created test account (reviewer or analyst). Credentials are shared privately — do not commit them to this repo.
+
+Every demo account (local mock) uses the password `demo-password`.
 
 | Account | Email | What it shows |
 | --- | --- | --- |
