@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ai.agent.graph import after_execute, after_generate, after_validate, create_agent
+from ai.agent.graph import after_execute, after_generate, after_reviewer_bypass, after_validate, create_agent
 from ai.agent.state import initial_state
 from app.security import validate as real_validate
 from tests.agent.conftest import FakeEngine, db_error, invalid_result, timeout_error, valid_result
@@ -20,8 +20,8 @@ def build(mock_llm, mock_validator, mock_engine, schema_info):
     return make
 
 
-def ask(agent, question="How many customers are there?", **overrides):
-    state = initial_state(question, run_id="run-1", user_id=7)
+def ask(agent, question="How many customers are there?", user_role="analyst", **overrides):
+    state = initial_state(question, run_id="run-1", user_id=7, user_role=user_role)
     state.update(overrides)
     return agent.invoke(state)
 
@@ -248,7 +248,11 @@ def routed(**state):
 
 
 def test_after_validate_routing() -> None:
+    # Non-reviewer, needs_approval → awaiting_approval
     assert after_validate(routed(validation_result={"valid": True, "needs_approval": True})) == "awaiting_approval"
+    # Reviewer, needs_approval → reviewer_bypass
+    assert after_validate(routed(validation_result={"valid": True, "needs_approval": True}, user_role="reviewer")) == "reviewer_bypass"
+    # No approval needed → execute
     assert after_validate(routed(validation_result={"valid": True, "needs_approval": False})) == "execute"
     invalid = {"valid": False, "errors": ["Table 'x' is not in the allow-list."]}
     assert after_validate(routed(validation_result=invalid, retry_count=1)) == "retry"
@@ -258,6 +262,49 @@ def test_after_validate_routing() -> None:
         assert after_validate(routed(validation_result={"valid": False, "errors": errors}, retry_count=3)) == "blocked"
     for errors in (["SQL could not be parsed."], ["No SQL found in response."]):
         assert after_validate(routed(validation_result={"valid": False, "errors": errors}, retry_count=3)) == "failed"
+
+
+def test_after_reviewer_bypass_routing() -> None:
+    base = {"reviewer_bypassed_approval": True, "trail": [], "cancel_check": None}
+    assert after_reviewer_bypass({**base}) == "execute"
+    assert after_reviewer_bypass({**base, "cancel_check": lambda: True}) == "end"
+    assert after_reviewer_bypass({**base, "cancel_check": lambda: False}) == "execute"
+
+
+def test_reviewer_bypasses_approval_gate_and_sets_flag(build, mock_validator, mock_engine) -> None:
+    """A reviewer's own query must skip awaiting_approval and set reviewer_bypassed_approval."""
+    mock_validator.side_effect = lambda sql: valid_result(sql, needs_approval=True, sensitive_columns=["customers.email"])
+    state = ask(build(), user_role="reviewer")
+    # The query ran (not held for approval).
+    assert state["status"] in {"success", "retried", "no_rows"}
+    assert mock_engine.statements != []
+    # The bypass flag was set.
+    assert state["reviewer_bypassed_approval"] is True
+
+
+def test_analyst_still_waits_for_approval_on_pii_query(build, mock_validator, mock_engine) -> None:
+    """Analysts must still be held at the approval gate even after the reviewer-bypass node was added."""
+    mock_validator.side_effect = lambda sql: valid_result(sql, needs_approval=True, sensitive_columns=["customers.email"])
+    state = ask(build(), user_role="analyst")
+    assert state["status"] == "awaiting_approval"
+    assert mock_engine.statements == []
+    assert state.get("reviewer_bypassed_approval") is not True
+
+
+def test_reviewer_bypass_trail_shows_bypass_and_sensitive_columns(build, mock_validator, mock_engine) -> None:
+    mock_validator.side_effect = lambda sql: valid_result(sql, needs_approval=True, sensitive_columns=["customers.email"])
+    state = ask(build(), user_role="reviewer")
+    approval_step = next((s for s in state["trail"] if s["id"] == "approved"), None)
+    assert approval_step is not None
+    assert approval_step["state"] == "done"
+    assert any("customers.email" in d["text"] for d in approval_step["details"])
+
+
+def test_reviewer_non_pii_query_runs_without_bypass_node(build, mock_validator, mock_engine) -> None:
+    """When a query does not need approval, the reviewer_bypass node is never entered."""
+    mock_validator.side_effect = lambda sql: valid_result(sql, needs_approval=False)
+    state = ask(build(), user_role="reviewer")
+    assert state["reviewer_bypassed_approval"] is False
 
 
 def test_after_execute_routing() -> None:

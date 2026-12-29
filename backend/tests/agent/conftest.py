@@ -147,7 +147,7 @@ def make_state():
     """A fresh agent state, with any key overridden."""
 
     def make(question: str = "How many customers are there?", **overrides) -> AgentState:
-        state = initial_state(question, run_id="run-1", user_id=7)
+        state = initial_state(question, run_id="run-1", user_id=7, user_role="analyst")
         state["schema_context"] = "SCHEMA"
         state.update(overrides)
         return state

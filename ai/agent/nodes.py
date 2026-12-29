@@ -385,10 +385,11 @@ def make_execute_sql_node(engine: Any, *, max_rows: int = 1000, statement_timeou
         try:
             with engine.connect() as connection:
                 with connection.begin():
-                    # Set on this transaction every time, never relying on role defaults. They end with it,
-                    # so a pooled connection never carries them to the next user.
+                    # Set on this transaction every time, never relying on role defaults.  They
+                    # end with the transaction, so a pooled connection never carries them forward.
                     connection.execute(sa.text("SET TRANSACTION READ ONLY"))
                     connection.execute(sa.text(f"SET LOCAL statement_timeout = '{statement_timeout}'"))
+                    connection.execute(sa.text("SET LOCAL TIME ZONE 'UTC'"))
                     cursor = connection.execute(literal_text(result["sql"]))
                     names = list(cursor.keys())
                     raw_rows = [tuple(row) for row in cursor.fetchmany(max_rows)]
@@ -458,6 +459,26 @@ def make_format_result_node(llm: Any, *, finding_sample_rows: int = 5) -> Node:
 
 
 # --- terminal nodes ----------------------------------------------------------------------------
+
+
+def reviewer_bypass_node(state: AgentState) -> dict:
+    """Record that a reviewer's own query is running without a separate approval step.
+
+    Reviewers' own queries bypass the approval gate by design — a reviewer is trusted to
+    assess their own SQL — but every bypass is flagged in the trail and in a dedicated
+    audit log entry (written by the backend service layer, not here).
+    """
+    result = state["validation_result"] or {}
+    sensitive = result.get("sensitive_columns", [])
+    reasons = [detail("Reviewer's own queries run without a separate approval step.", "info")]
+    if sensitive:
+        reasons.append(detail("Sensitive columns accessed: " + ", ".join(sensitive) + ".", "warn"))
+    trail = put_step(
+        state["trail"], "approved", state="done",
+        summary="Reviewer query — approval gate bypassed",
+        details=reasons,
+    )
+    return {"reviewer_bypassed_approval": True, "trail": trail}
 
 
 def awaiting_approval_node(state: AgentState) -> dict:

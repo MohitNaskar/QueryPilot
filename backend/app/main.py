@@ -1,3 +1,7 @@
+import logging
+import threading
+import time
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -9,12 +13,17 @@ from app.api.routes import admin, approvals, audit, auth, query, schema
 from app.core.config import settings
 from app.services.user_service import ServiceError
 
+logger = logging.getLogger(__name__)
+
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
+# ---------------------------------------------------------------------------
+# Stale / stuck run helpers
+
+
 def _cleanup_stale_runs() -> None:
-    """Mark any runs stuck in 'running' as failed — they were interrupted by a server restart."""
-    import logging
+    """On startup: mark any run stuck in 'running' as failed — they were interrupted by a restart."""
     from datetime import UTC, datetime
 
     from sqlalchemy import update
@@ -22,7 +31,6 @@ def _cleanup_stale_runs() -> None:
     from app.database.connection import get_app_sessionmaker
     from app.models.app import QueryRun
 
-    logger = logging.getLogger(__name__)
     Session = get_app_sessionmaker()
     with Session() as db:
         result = db.execute(
@@ -32,11 +40,57 @@ def _cleanup_stale_runs() -> None:
                 status="failed",
                 completed_at=datetime.now(UTC),
                 saved_state=None,
-                error={"title": "Server restarted", "message": "The server restarted while this query was running."},
+                error={"title": "Server restarted", "message": "Interrupted by a server restart."},
             )
         )
         db.commit()
     logger.info("Startup: cleaned up %d stale running run(s).", result.rowcount)
+
+
+def _mark_stuck_runs() -> None:
+    """Mark runs stuck in 'running' for more than 10 minutes as failed.  Idempotent."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    from app.database.connection import get_app_sessionmaker
+    from app.models.app import QueryRun
+
+    cutoff = datetime.now(UTC) - timedelta(minutes=10)
+    Session = get_app_sessionmaker()
+    with Session() as db:
+        result = db.execute(
+            update(QueryRun)
+            .where(QueryRun.status == "running", QueryRun.created_at < cutoff)
+            .values(
+                status="failed",
+                completed_at=datetime.now(UTC),
+                saved_state=None,
+                error={"title": "Query interrupted", "message": "Interrupted by a server restart."},
+            )
+        )
+        db.commit()
+    if result.rowcount:
+        logger.info("Periodic cleanup: marked %d stuck run(s) as failed.", result.rowcount)
+
+
+def _start_periodic_stuck_run_cleanup(stop: threading.Event, interval_seconds: int = 60) -> threading.Thread:
+    """Return a started daemon thread that checks for stuck runs every `interval_seconds`."""
+
+    def worker() -> None:
+        while not stop.wait(timeout=interval_seconds):
+            try:
+                _mark_stuck_runs()
+            except Exception as err:  # never crash the background thread
+                logger.warning("Periodic stuck-run cleanup failed: %s", err)
+
+    t = threading.Thread(target=worker, name="stuck-run-cleanup", daemon=True)
+    t.start()
+    return t
+
+
+# ---------------------------------------------------------------------------
+# App factory
 
 
 def create_app() -> FastAPI:
@@ -45,7 +99,12 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
         _cleanup_stale_runs()
+        stop = threading.Event()
+        _start_periodic_stuck_run_cleanup(stop)
         yield
+        stop.set()
+
+    is_production = settings.app_env == "production"
 
     app = FastAPI(
         title=settings.app_name,
@@ -53,6 +112,10 @@ def create_app() -> FastAPI:
         version="0.1.0",
         debug=settings.debug,
         lifespan=lifespan,
+        # Disable interactive docs in production to avoid exposing the full API schema.
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
     )
 
     app.state.limiter = limiter
@@ -61,6 +124,17 @@ def create_app() -> FastAPI:
     @app.exception_handler(ServiceError)
     async def service_error_handler(request: Request, error: ServiceError) -> JSONResponse:
         return JSONResponse(status_code=error.status_code, content={"detail": error.message})
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        return response
 
     @app.middleware("http")
     async def reject_foreign_origins(request: Request, call_next):
@@ -86,7 +160,10 @@ def create_app() -> FastAPI:
 
     @app.get("/", tags=["meta"])
     def root() -> dict[str, str]:
-        return {"name": settings.app_name, "status": "running", "docs": "/docs"}
+        base: dict[str, str] = {"name": settings.app_name, "status": "running"}
+        if not is_production:
+            base["docs"] = "/docs"
+        return base
 
     @app.get("/health", tags=["meta"])
     def health() -> dict[str, str]:
@@ -103,3 +180,4 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+

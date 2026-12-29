@@ -1,2 +1,2 @@
-/** Demo controls only make sense while the app runs on mock services. */
-export const demoControlsEnabled = import.meta.env.VITE_DEMO_CONTROLS !== 'false'
+/** Demo controls are opt-in: set VITE_DEMO_CONTROLS=true to enable (e.g. in .env.local). */
+export const demoControlsEnabled = import.meta.env.VITE_DEMO_CONTROLS === 'true'

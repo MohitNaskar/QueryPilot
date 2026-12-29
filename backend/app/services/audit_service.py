@@ -22,6 +22,8 @@ QUERY_COMPLETED = "query.completed"
 QUERY_APPROVED = "query.approved"
 QUERY_REJECTED = "query.rejected"
 QUERY_CANCELLED = "query.cancelled"
+# A reviewer's own query that bypassed the approval gate (see docs/architecture.md).
+QUERY_REVIEWER_BYPASS = "query.reviewer_bypass"
 
 
 def write(
