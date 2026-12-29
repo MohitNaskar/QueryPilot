@@ -12,6 +12,12 @@ seconds. A web request must not wait that long (Render's proxy may cut it at abo
 route starts the run on a worker thread and waits at most ASK_WAIT_SECONDS. If the run is not finished by
 then the route answers 202 with the run as it is ('running') and the client polls GET /query/{run_id};
 the worker keeps going and saves the outcome when it finishes.
+
+Per-run deadline
+----------------
+An overall deadline (settings.query_run_deadline_seconds) is injected into the cancel_check so that
+a run never consumes a worker thread indefinitely. When the deadline fires, the run is saved as
+'failed' with a user-readable message.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ from __future__ import annotations
 import logging
 import sys
 import threading
+import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -87,6 +94,31 @@ def get_agent():
         return _agent
 
 
+class _CancelCheck:
+    """Callable injected into the agent state.  Returns True when the run should stop.
+
+    Two conditions cause it to fire:
+    - The user cancelled the run (status == 'cancelled' in the DB).
+    - The overall run deadline has elapsed.
+
+    ``deadline_exceeded`` is set to True in the second case so the caller can distinguish
+    a deadline-triggered stop from an explicit user cancellation.
+    """
+
+    def __init__(self, run_id: str, deadline: float | None = None) -> None:
+        self._run_id = run_id
+        self._deadline = deadline
+        self.deadline_exceeded = False
+
+    def __call__(self) -> bool:
+        if self._deadline is not None and time.monotonic() > self._deadline:
+            self.deadline_exceeded = True
+            return True
+        with get_app_sessionmaker()() as check_db:
+            r = get_run_by_run_id(check_db, self._run_id)
+            return r is not None and r.status == "cancelled"
+
+
 def run_agent(question: str, run_id: str, user_id: int, user_role: str, cancel_check: Any = None) -> AgentState:
     """Run the agent synchronously and return the final state (nothing is saved)."""
     question = question.strip()
@@ -135,6 +167,20 @@ def finish_run(db: Session, run: QueryRun, state: AgentState) -> QueryRun:
                 "run_id": run.run_id,
             },
         )
+        # Reviewer-bypass audit: a reviewer's own query skips the approval gate by design.
+        # Every such bypass is recorded so it can be reviewed independently.
+        if state.get("reviewer_bypassed_approval"):
+            sensitive = (state.get("validation_result") or {}).get("sensitive_columns") or []
+            audit_service.write(
+                db,
+                run.user,
+                audit_service.QUERY_REVIEWER_BYPASS,
+                meta={
+                    "run_id": run.run_id,
+                    "question": run.question,
+                    "sensitive_columns": sensitive,
+                },
+            )
     db.commit()
     return run
 
@@ -146,26 +192,29 @@ def start_run(db: Session, question: str, user_id: int) -> QueryRun:
     return run
 
 
-def _make_cancel_check(run_id: str) -> Any:
-    """Return a callable that opens its own DB session and returns True if the run was cancelled.
-
-    Uses a fresh session so it never reads stale data from the background thread's long-lived session.
-    This function is injected into the agent state and called between graph nodes.
-    """
-    def is_cancelled() -> bool:
-        with get_app_sessionmaker()() as check_db:
-            r = get_run_by_run_id(check_db, run_id)
-            return r is not None and r.status == "cancelled"
-    return is_cancelled
-
-
 def execute_run(db: Session, run: QueryRun, question: str, user_id: int, user_role: str) -> AgentState:
     """Run the agent for an existing run and save the outcome."""
+    deadline = (
+        time.monotonic() + settings.query_run_deadline_seconds
+        if settings.query_run_deadline_seconds > 0
+        else None
+    )
+    cancel_check = _CancelCheck(run.run_id, deadline=deadline)
     try:
-        state = run_agent(question, run.run_id, user_id, user_role, cancel_check=_make_cancel_check(run.run_id))
+        state = run_agent(question, run.run_id, user_id, user_role, cancel_check=cancel_check)
     except Exception as error:  # a crash is a failed run; the error text is never passed on
         logger.warning("Agent run %s crashed (%s).", run.run_id, type(error).__name__)
         state = failed_state(question, run.run_id, user_id, user_role, "Unexpected error", "Something went wrong while answering. Try again.")
+    # A run that ended with status 'running' was cut short by cancellation or the deadline.
+    if state["status"] == "running":
+        if cancel_check.deadline_exceeded:
+            state = failed_state(
+                question, run.run_id, user_id, user_role,
+                "Query timed out",
+                f"The query took longer than {settings.query_run_deadline_seconds} seconds and was stopped. Try a shorter or simpler question.",
+            )
+        else:
+            state = failed_state(question, run.run_id, user_id, user_role, "Query cancelled", "The query was cancelled.")
     finish_run(db, run, state)
     return state
 
@@ -194,3 +243,4 @@ def _background(run_id: str, question: str, user_id: int, user_role: str) -> Non
 def submit_run(run_id: str, question: str, user_id: int, user_role: str) -> Future:
     """Start a run on a worker thread. The caller waits on the future for as long as it can afford to."""
     return _executor.submit(_background, run_id, question, user_id, user_role)
+

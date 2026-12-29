@@ -25,6 +25,7 @@ from ai.agent.nodes import (
     make_format_result_node,
     make_generate_sql_node,
     make_validate_sql_node,
+    reviewer_bypass_node,
 )
 from ai.agent.state import AgentState
 from ai.schema.context import SchemaInfo
@@ -43,7 +44,10 @@ def after_validate(state: AgentState) -> str:
             return "end"
         return "execute"
     result = state["validation_result"] or {}
-    if result.get("valid") and result.get("needs_approval") and not state.get("approval_granted") and state.get("user_role") != "reviewer":
+    if result.get("valid") and result.get("needs_approval") and not state.get("approval_granted"):
+        # Reviewers' own queries bypass the approval gate, but the bypass is recorded explicitly.
+        if state.get("user_role") == "reviewer":
+            return "reviewer_bypass"
         return "awaiting_approval"
     if result.get("valid"):
         # Check for cancellation right before the SQL runs: this is the last safe exit point.
@@ -55,6 +59,13 @@ def after_validate(state: AgentState) -> str:
         return "retry"
     # No retries left. blocked = a policy rule said no; failed = the SQL was not usable text.
     return classify_failure(result.get("errors", []))
+
+
+def after_reviewer_bypass(state: AgentState) -> str:
+    """Cancel check after bypass node — the last safe exit before the SQL runs."""
+    if state.get("cancel_check") and state["cancel_check"]():
+        return "end"
+    return "execute"
 
 
 def after_execute(state: AgentState) -> str:
@@ -98,6 +109,7 @@ def create_agent(
     graph.add_node("execute", make_execute_sql_node(engine, max_rows=max_rows or schema.max_rows, statement_timeout=statement_timeout))
     graph.add_node("format", make_format_result_node(llm, finding_sample_rows=finding_sample_rows))
     graph.add_node("awaiting_approval", awaiting_approval_node)
+    graph.add_node("reviewer_bypass", reviewer_bypass_node)
     graph.add_node("blocked", blocked_node)
     graph.add_node("failed", failed_node)
 
@@ -109,12 +121,18 @@ def create_agent(
         after_validate,
         {
             "awaiting_approval": "awaiting_approval",
+            "reviewer_bypass": "reviewer_bypass",
             "execute": "execute",
             "retry": "generate",
             "blocked": "blocked",
             "failed": "failed",
             "end": END,
         },
+    )
+    graph.add_conditional_edges(
+        "reviewer_bypass",
+        after_reviewer_bypass,
+        {"execute": "execute", "end": END},
     )
     graph.add_conditional_edges(
         "execute",

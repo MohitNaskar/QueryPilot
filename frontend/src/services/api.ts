@@ -29,6 +29,9 @@ async function req(method: string, path: string, body?: unknown): Promise<Respon
 
 async function parseError(res: Response): Promise<ApiError> {
   const body = await res.json().catch(() => ({})) as Record<string, unknown>
+  if (res.status === 429) {
+    return new ApiError(res.status, 'Too many attempts — please try again in a minute.', body)
+  }
   const detail = typeof body.detail === 'string' ? body.detail : res.statusText
   return new ApiError(res.status, detail, body)
 }

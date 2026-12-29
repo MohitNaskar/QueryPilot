@@ -241,6 +241,7 @@ def test_execute_sets_read_only_and_the_timeout_before_the_query(make_state) -> 
     assert engine.statements == [
         "SET TRANSACTION READ ONLY",
         "SET LOCAL statement_timeout = '10s'",
+        "SET LOCAL TIME ZONE 'UTC'",
         "SELECT n FROM t LIMIT 1000",
     ]
 

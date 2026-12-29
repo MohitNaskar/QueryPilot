@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     analytics_reader_user: str = "querypilot_reader"
     analytics_reader_password: SecretStr = Field(default=SecretStr(""))
     analytics_statement_timeout_ms: int = 10_000
+    # Hard deadline for a complete agent run (all LLM calls + SQL execution).  When exceeded, the
+    # run is marked failed.  Set to 0 to disable.
+    query_run_deadline_seconds: int = 90
 
     def _url(self, user: str, password: SecretStr, database: str) -> URL:
         secret = password.get_secret_value()

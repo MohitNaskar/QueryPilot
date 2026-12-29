@@ -61,6 +61,10 @@ class AgentState(TypedDict):
     # cancel_check() returns True if the user cancelled the run mid-flight.
     cancel_check: Any  # Callable[[], bool] | None
 
+    # Set by reviewer_bypass_node when a reviewer's own query skips the approval gate.
+    # The backend reads this flag and writes a dedicated audit entry for every bypass.
+    reviewer_bypassed_approval: bool
+
 
 def initial_state(question: str, run_id: str, user_id: int, user_role: str, max_retries: int = 2) -> AgentState:
     """A fresh state for one run."""
@@ -86,4 +90,5 @@ def initial_state(question: str, run_id: str, user_id: int, user_role: str, max_
         "approval_granted": False,
         "skip_to_execution": False,
         "cancel_check": None,
+        "reviewer_bypassed_approval": False,
     }
