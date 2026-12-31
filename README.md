@@ -22,9 +22,16 @@ The frontend is never a security boundary. The backend phase must add real authe
 
 ### Demo accounts
 
-To test the live app at https://query-pilot-one.vercel.app, contact the admin at mohitnaskar02@gmail.com to request access or use a pre-created test account (reviewer or analyst). Credentials are shared privately — do not commit them to this repo.
+Live app: https://query-pilot-one.vercel.app
 
-Every demo account (local mock) uses the password `demo-password`.
+| Role | Email | Password |
+| --- | --- | --- |
+| Reviewer | `sarah.reviewer@querypilot.com` | `Reviewer$Qp2025` |
+| Reviewer | `james.reviewer@querypilot.com` | `Reviewer$Qp2025` |
+| Analyst | `emily.analyst@querypilot.com` | `Analyst$Qp2025` |
+| Analyst | `david.analyst@querypilot.com` | `Analyst$Qp2025` |
+
+Every local mock account uses the password `demo-password`.
 
 | Account | Email | What it shows |
 | --- | --- | --- |
