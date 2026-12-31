@@ -64,8 +64,14 @@ class ResendSender:
 
 
 def get_email_sender() -> EmailSender:
-    """Return ResendSender when RESEND_API_KEY is configured, else ConsoleSender."""
+    """Return ResendSender when RESEND_API_KEY is configured, else ConsoleSender.
+
+    Raises RuntimeError in production when the key is missing — a silent fallback
+    would print raw reset tokens (account-takeover risk) to the log stream.
+    """
     key = settings.resend_api_key.get_secret_value()
     if key:
         return ResendSender(key, settings.email_from)
+    if settings.app_env == "production":
+        raise RuntimeError("RESEND_API_KEY is required in production but is not set.")
     return ConsoleSender()

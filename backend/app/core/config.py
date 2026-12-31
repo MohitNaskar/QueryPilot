@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     analytics_statement_timeout_ms: int = 10_000
     # Hard deadline for a complete agent run (all LLM calls + SQL execution).  When exceeded, the
     # run is marked failed.  Set to 0 to disable.
-    query_run_deadline_seconds: int = 90
+    query_run_deadline_seconds: int = 300
 
     # Email / password reset
     resend_api_key: SecretStr = Field(default=SecretStr(""))
