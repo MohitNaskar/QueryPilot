@@ -17,6 +17,8 @@ ACCOUNT_ROLE_CHANGED = "account.role_changed"
 ACCOUNT_DEACTIVATED = "account.deactivated"
 ACCOUNT_REACTIVATED = "account.reactivated"
 ACCOUNT_PASSWORD_CHANGED = "account.password_changed"
+ACCOUNT_PASSWORD_RESET_REQUESTED = "account.password_reset_requested"
+ACCOUNT_PASSWORD_RESET_COMPLETED = "account.password_reset_completed"
 
 QUERY_COMPLETED = "query.completed"
 QUERY_APPROVED = "query.approved"

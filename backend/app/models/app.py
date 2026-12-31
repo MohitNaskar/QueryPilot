@@ -161,6 +161,19 @@ class QueryAttempt(AppBase):
     query_run: Mapped[QueryRun] = relationship(back_populates="attempts")
 
 
+class PasswordResetToken(AppBase):
+    __tablename__ = "password_reset_tokens"
+    __table_args__ = (Index("ix_password_reset_tokens_user_id", "user_id", "used_at", "expires_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=False), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    # SHA-256 of the raw token. The raw token only ever appears in the email link fragment.
+    token_hash: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(Timestamp, nullable=False, server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(Timestamp, nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(Timestamp, nullable=True)
+
+
 class QueryApproval(AppBase):
     """A reviewer's decision on a query that needed approval."""
 

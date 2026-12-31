@@ -68,6 +68,11 @@ class Settings(BaseSettings):
     # run is marked failed.  Set to 0 to disable.
     query_run_deadline_seconds: int = 90
 
+    # Email / password reset
+    resend_api_key: SecretStr = Field(default=SecretStr(""))
+    email_from: str = "noreply@querypilot.app"
+    password_reset_token_expire_minutes: int = 30
+
     def _url(self, user: str, password: SecretStr, database: str) -> URL:
         secret = password.get_secret_value()
         if not secret:

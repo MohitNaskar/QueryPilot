@@ -46,6 +46,16 @@ def _cleanup_stale_runs() -> None:
         db.commit()
     logger.info("Startup: cleaned up %d stale running run(s).", result.rowcount)
 
+    # Clean up used/expired password reset tokens on startup (best-effort — table may not exist yet).
+    try:
+        from app.services.password_reset_service import delete_expired_reset_tokens
+        with Session() as db:
+            deleted = delete_expired_reset_tokens(db)
+        if deleted:
+            logger.info("Startup: deleted %d used/expired password reset token(s).", deleted)
+    except Exception as err:
+        logger.warning("Startup: password reset token cleanup skipped: %s", err)
+
 
 def _mark_stuck_runs() -> None:
     """Mark runs stuck in 'running' for more than 10 minutes as failed.  Idempotent."""
@@ -83,6 +93,14 @@ def _start_periodic_stuck_run_cleanup(stop: threading.Event, interval_seconds: i
                 _mark_stuck_runs()
             except Exception as err:  # never crash the background thread
                 logger.warning("Periodic stuck-run cleanup failed: %s", err)
+            try:
+                from app.services.password_reset_service import delete_expired_reset_tokens
+                from app.database.connection import get_app_sessionmaker
+                _Session = get_app_sessionmaker()
+                with _Session() as db:
+                    delete_expired_reset_tokens(db)
+            except Exception as err:
+                logger.warning("Periodic reset-token cleanup failed: %s", err)
 
     t = threading.Thread(target=worker, name="stuck-run-cleanup", daemon=True)
     t.start()

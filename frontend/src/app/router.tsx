@@ -4,7 +4,9 @@ import { UsersPage } from '../features/admin/UsersPage'
 import { ApprovalsPage } from '../features/approvals/ApprovalsPage'
 import { AskPage } from '../features/ask/AskPage'
 import { AuditPage } from '../features/audit/AuditPage'
+import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage'
 import { LoginPage } from '../features/auth/LoginPage'
+import { ResetPasswordPage } from '../features/auth/ResetPasswordPage'
 import { SignUpPage } from '../features/auth/SignUpPage'
 import { HistoryDetailPage } from '../features/history/HistoryDetailPage'
 import { HistoryPage } from '../features/history/HistoryPage'
@@ -45,6 +47,8 @@ export const router = createBrowserRouter([
       { path: '/', element: <HomeRedirect /> },
       { path: 'login', element: <LoginPage /> },
       { path: 'signup', element: <SignUpPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
       { path: 'how-it-works', element: <HowItWorksPage /> },
       { path: 'terms', element: <TermsPage /> },
       { path: 'privacy', element: <PrivacyPage /> },

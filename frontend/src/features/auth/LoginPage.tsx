@@ -174,6 +174,11 @@ export function LoginPage() {
               </button>
             }
           />
+          <p className="text-right text-sm">
+            <Link to="/forgot-password" className="underline underline-offset-4">
+              Forgot password?
+            </Link>
+          </p>
           <Button
             type="submit"
             className="w-full"

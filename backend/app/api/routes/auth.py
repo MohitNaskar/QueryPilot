@@ -22,14 +22,18 @@ from app.models.app import User
 from app.schemas.auth import (
     AuthResponse,
     ChangePasswordRequest,
+    ForgotPasswordRequest,
     LoginRequest,
     MessageResponse,
+    ResetPasswordRequest,
     SignUpRequest,
     SignUpResponse,
     TokenRefreshResponse,
     UpdateMeRequest,
 )
 from app.services import audit_service, user_service
+from app.services.email_service import get_email_sender
+from app.services.password_reset_service import request_reset, reset_password
 from app.services.user_service import ServiceError
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -149,3 +153,32 @@ def change_password(
     audit_service.write(db, user, audit_service.ACCOUNT_PASSWORD_CHANGED)
     _issue_session(db, response, user)
     return MessageResponse(message="Password changed.")
+
+
+_RESET_SENT = "If that email has an account, we've sent a reset link."
+_RESET_DONE = "Password changed. Sign in with your new password."
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+@limiter.limit("5/minute")
+def forgot_password(
+    request: Request,
+    body: ForgotPasswordRequest,
+    db: Session = Depends(get_app_session),
+) -> MessageResponse:
+    request_reset(db, body.email, get_email_sender())
+    return MessageResponse(message=_RESET_SENT)
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+@limiter.limit("10/minute")
+def reset_password_route(
+    request: Request,
+    body: ResetPasswordRequest,
+    db: Session = Depends(get_app_session),
+) -> MessageResponse:
+    try:
+        reset_password(db, body.token, body.new_password)
+    except ValueError as err:
+        raise ServiceError(400, str(err)) from err
+    return MessageResponse(message=_RESET_DONE)
