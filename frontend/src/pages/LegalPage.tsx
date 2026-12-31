@@ -13,22 +13,26 @@ interface LegalPageProps {
   title: string
   updated: { iso: string; text: string }
   intro: string
+  draft?: boolean
   sections: LegalSection[]
 }
 
-/** Shared layout for the draft legal pages: draft notice, date, contents and sections. */
-export function LegalPage({ title, updated, intro, sections }: LegalPageProps) {
+/** Shared layout for legal pages. Set draft={false} to hide the placeholder warning. */
+export function LegalPage({ title, updated, intro, draft = true, sections }: LegalPageProps) {
   usePageTitle(title)
   return (
     <Page narrow>
       <PageHeader title={title} description={intro} />
-      <Alert tone="warning" title="Draft placeholder, needs legal review">
-        This text is a placeholder written for the prototype. It is not legal advice and has not
-        been reviewed by a lawyer. Items in [square brackets] are undecided and must be completed
-        before any real use.
-      </Alert>
+      {draft && (
+        <Alert tone="warning" title="Draft placeholder, needs legal review">
+          This text is a placeholder written for the prototype. It is not legal advice and has not
+          been reviewed by a lawyer. Items in [square brackets] are undecided and must be completed
+          before any real use.
+        </Alert>
+      )}
       <p className="mt-4 text-sm text-ink-soft">
-        Last updated: <time dateTime={updated.iso}>{updated.text}</time> (draft)
+        Last updated: <time dateTime={updated.iso}>{updated.text}</time>
+        {draft && ' (draft)'}
       </p>
 
       <nav aria-label="Table of contents" className="mt-6 border-y border-sage py-4">

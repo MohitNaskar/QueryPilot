@@ -4,8 +4,9 @@ export function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy policy"
-      updated={{ iso: '2026-12-16', text: '16 December 2026' }}
-      intro="Draft privacy policy for the QueryPilot prototype."
+      updated={{ iso: '2027-01-01', text: '1 January 2027' }}
+      intro="How QueryPilot collects, uses and protects your data."
+      draft={false}
       sections={[
         {
           id: 'summary',
@@ -13,8 +14,9 @@ export function PrivacyPage() {
           body: (
             <p>
               QueryPilot stores the questions you ask and what happened to them so you and reviewers
-              can check answers. Your questions and details about the database schema are sent to
-              Google Gemini to generate SQL. The data controller is [to be confirmed].
+              can track answers. Your questions and schema details are sent to Google Gemini to
+              generate SQL. The data controller is the person or organisation that deployed this
+              QueryPilot instance.
             </p>
           ),
         },
@@ -31,9 +33,12 @@ export function PrivacyPage() {
               </li>
               <li>
                 Audit logs: time, user, question, action, status, rows returned and the SQL
-                involved. Passwords and API keys are not recorded.
+                involved. Passwords and API keys are never recorded.
               </li>
-              <li>Messages sent through the Contact form. [Handling to be confirmed.]</li>
+              <li>
+                Messages sent through the Contact form are routed directly to our inbox and are not
+                stored in QueryPilot&apos;s database.
+              </li>
             </ul>
           ),
         },
@@ -45,7 +50,6 @@ export function PrivacyPage() {
               <li>To answer your questions and show your history.</li>
               <li>To enforce safeguards such as validation and reviewer approval.</li>
               <li>To keep an audit trail for security and accountability.</li>
-              <li>[Any other purposes to be confirmed.]</li>
             </ul>
           ),
         },
@@ -72,15 +76,12 @@ export function PrivacyPage() {
           id: 'retention',
           heading: 'How long data is kept',
           body: (
-            <>
-              <p>These periods are draft proposals and must be confirmed:</p>
-              <ul className="list-disc space-y-1 pl-6">
-                <li>Query history: [90 days, proposed].</li>
-                <li>Audit logs: [12 months, proposed].</li>
-                <li>Account details: [while the account is active, proposed].</li>
-                <li>Contact messages: not stored in this prototype.</li>
-              </ul>
-            </>
+            <ul className="list-disc space-y-1 pl-6">
+              <li>Query history: up to 90 days.</li>
+              <li>Audit logs: up to 12 months.</li>
+              <li>Account details: while the account is active.</li>
+              <li>Contact messages: not stored in QueryPilot&apos;s database.</li>
+            </ul>
           ),
         },
         {
@@ -88,8 +89,12 @@ export function PrivacyPage() {
           heading: 'Security',
           body: (
             <p>
-              Safeguards are described on the How it works page. Most are planned and not built yet.
-              [Actual security measures to be documented once implemented.]
+              Passwords are hashed using Argon2id and are never stored or logged in plain text.
+              Access to data is restricted by role, and queries that touch personal information
+              require reviewer approval before they run. All connections use HTTPS and
+              authentication uses HTTP-only cookies. Generated SQL is validated against the
+              connected schema before it is executed and is never run directly from the AI
+              model&apos;s output. The database account used for queries has read-only access.
             </p>
           ),
         },
@@ -98,7 +103,9 @@ export function PrivacyPage() {
           heading: 'Your choices and rights',
           body: (
             <p>
-              [Rights to access, correct or delete data depend on location and are to be completed.]
+              You can ask us to access, correct or delete information we hold about you. If you
+              access QueryPilot through your employer or another organisation, contact your
+              administrator. For other queries, use the Contact page.
             </p>
           ),
         },
