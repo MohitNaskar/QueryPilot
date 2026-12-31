@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import emailjs from '@emailjs/browser'
+import { useState } from 'react'
 import { Send } from 'lucide-react'
 import { Page, PageHeader } from '../components/layout/Page'
 import { Alert } from '../components/ui/Alert'
@@ -7,8 +8,17 @@ import { TextAreaField } from '../components/ui/TextAreaField'
 import { TextField } from '../components/ui/TextField'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { validateEmail } from '../lib/validation'
-import { queryService } from '../services'
-import type { ContactMessage } from '../services/types'
+
+const SERVICE_ID = 'service_tdvczdr'
+const TEMPLATE_ID = 'template_vikrvlf'
+const PUBLIC_KEY = 'FgwTZwlJTPiPyGYGs'
+
+interface ContactMessage {
+  name: string
+  email: string
+  subject: string
+  message: string
+}
 
 type Field = keyof ContactMessage
 
@@ -40,7 +50,7 @@ export function ContactPage() {
     error: shown(field),
   })
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: { preventDefault(): void }) {
     event.preventDefault()
     setTouched({ name: true, email: true, subject: true, message: true })
     const firstInvalid = (['name', 'email', 'subject', 'message'] as Field[]).find((f) => errors[f])
@@ -48,7 +58,18 @@ export function ContactPage() {
 
     setStatus('sending')
     try {
-      await queryService.sendContactMessage(values)
+      await emailjs.send(
+        SERVICE_ID,
+        TEMPLATE_ID,
+        {
+          from_name: values.name,
+          from_email: values.email,
+          subject: values.subject,
+          message: values.message,
+          reply_to: values.email,
+        },
+        PUBLIC_KEY,
+      )
       setStatus('sent')
     } catch {
       setStatus('error')
@@ -59,8 +80,8 @@ export function ContactPage() {
     return (
       <Page narrow>
         <PageHeader title="Contact" />
-        <Alert tone="success" title="Thanks, your message was recorded in the demo">
-          This form is a mock, so no message was actually sent to anyone.
+        <Alert tone="success" title="Message sent">
+          Thanks for reaching out. We'll get back to you as soon as possible.
         </Alert>
         <Button
           variant="secondary"
@@ -80,9 +101,6 @@ export function ContactPage() {
   return (
     <Page narrow>
       <PageHeader title="Contact" description="Questions about QueryPilot, the terms or privacy." />
-      <Alert tone="info" title="This form is a mock" className="mb-6">
-        No message is actually sent. Nothing you type here leaves your browser.
-      </Alert>
 
       {status === 'error' && (
         <Alert tone="error" title="Your message could not be sent" role="alert" className="mb-6">
