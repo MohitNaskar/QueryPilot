@@ -134,4 +134,19 @@ export const mockAuthService: AuthService = {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...session, expiresAt: 0 }))
     }
   },
+
+  async requestPasswordReset(email: string): Promise<void> {
+    await wait(LATENCY_MS)
+    const account = findByEmail(email)
+    if (!account || account.status !== 'active') return // same no-op as backend
+    console.info(`[mockAuthService] Password reset requested for ${email} (ConsoleSender stub)`)
+  },
+
+  async resetPassword(token: string, _newPassword: string): Promise<void> {
+    await wait(LATENCY_MS)
+    // The mock has no token store, so any non-empty token is treated as invalid.
+    if (!token) throw new Error('This link is invalid or has expired.')
+    // No-op in mock: the account store has no password update path needed for demo.
+    console.info('[mockAuthService] Password reset completed (mock stub).')
+  },
 }

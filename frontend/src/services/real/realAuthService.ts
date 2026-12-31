@@ -64,4 +64,12 @@ export const realAuthService: AuthService = {
       throw err
     })
   },
+
+  async requestPasswordReset(email: string): Promise<void> {
+    await api.post('/auth/forgot-password', { email })
+  },
+
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    await api.post('/auth/reset-password', { token, new_password: newPassword })
+  },
 }

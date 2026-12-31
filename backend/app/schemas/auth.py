@@ -16,8 +16,8 @@ Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, 
 
 
 def validate_new_password(value: str) -> str:
-    if len(value) < 10:
-        raise ValueError("Password must be at least 10 characters.")
+    if len(value) < 12:
+        raise ValueError("Password must be at least 12 characters.")
     if len(value) > MAX_PASSWORD_LENGTH:
         raise ValueError(f"Password must be at most {MAX_PASSWORD_LENGTH} characters.")
     if not any(c.isdigit() for c in value) or not any(c.isalpha() for c in value):
@@ -94,3 +94,23 @@ class UpdateMeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Name
+
+
+class ForgotPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def _normalise(cls, value: str) -> str:
+        return normalise_email(value)
+
+
+class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=1, max_length=256)
+    new_password: str
+
+    _new_password = field_validator("new_password")(validate_new_password)

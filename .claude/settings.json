@@ -40,7 +40,8 @@
       "Bash(python -m pytest tests/test_health.py tests/agent/test_nodes.py tests/agent/test_graph.py tests/agent/test_query_service.py tests/test_connection.py -v --tb=short -q)",
       "Bash(python -m pytest tests/test_connection.py tests/agent/test_query_service.py tests/agent/test_graph.py tests/agent/test_nodes.py tests/test_health.py -q --tb=short)",
       "Bash(python -m pytest -q --tb=short)",
-      "Bash(python -m pytest --ignore=tests/query --ignore=tests/auth --ignore=tests/admin -q --tb=short)"
+      "Bash(python -m pytest --ignore=tests/query --ignore=tests/auth --ignore=tests/admin -q --tb=short)",
+      "Bash(python3 -m json.tool)"
     ],
     "additionalDirectories": [
       "/Users/I578070/Desktop/QueryPilot",

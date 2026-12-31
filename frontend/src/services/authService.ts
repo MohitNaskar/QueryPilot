@@ -42,6 +42,16 @@ export interface AuthService {
    */
   signUp(request: SignUpRequest): Promise<void>
 
+  /**
+   * Requests a password reset link. Always resolves (even for unknown emails) to avoid enumeration.
+   */
+  requestPasswordReset?(email: string): Promise<void>
+
+  /**
+   * Exchanges a raw reset token for a new password. Rejects if the token is expired or already used.
+   */
+  resetPassword?(token: string, newPassword: string): Promise<void>
+
   /** Demo-only extras. Absent on a real implementation. */
   demoAccounts?: readonly DemoAccount[]
   expireSession?(): void
